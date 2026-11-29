@@ -643,7 +643,6 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
         <div class="bf-count"><span id="bfCount" aria-live="polite"></span><button type="button" class="lnk" id="bfReset" hidden>Show everything</button></div>
         <p class="bf-key">Under each game: the chance out of 100 that the home team wins, it is a draw, or the away team wins.</p>
       </div>
-      <div id="bList"><div class="loading">Loading matches...</div></div>
       <details class="how" id="abBox"><summary><span>AI news check for several games <small>(optional)</small></span></summary>
         <p class="hint">Tick the games you want from the list above (it follows your day and league choices). The AI then checks them all in one go and gives news and its own chances for each. Your key and model are the same as on a match page.</p>
         <details class="grp"><summary>AI settings: service, key and model</summary><div class="aif" data-aicfg="b"></div></details>
@@ -652,6 +651,7 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
         <div class="actions"><button type="button" class="btn primary" id="abGo">Run the AI check for ticked games</button><button type="button" class="btn" id="abStop" hidden>Stop</button><span class="status" id="abSt" aria-live="polite"></span></div>
         <div id="abRes"></div>
       </details>
+      <div id="bList"><div class="loading">Loading matches...</div></div>
     </aside>
     <main class="desk view" data-v="match" id="desk" data-tab="ov" hidden>
       <div class="mtabs" id="mtabs" role="tablist" aria-label="Parts of this match">
