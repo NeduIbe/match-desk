@@ -124,6 +124,23 @@ h1{margin:0;font-weight:800;font-size:clamp(32px,7vw,48px);line-height:1}
 .prov .k{font-weight:700;min-width:120px}
 .src-t{font-size:11px;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:0 6px;border:1px solid var(--line);color:var(--muted);font-weight:700}
 .src-t.data{border-color:var(--accent);color:var(--accent)}
+.aif{display:grid;gap:12px;margin-top:10px}
+.aif label{display:grid;gap:4px;font-weight:700;font-size:14px}
+.aif input[type=password],.aif input[type=text],.aif select{min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:inherit;font:inherit;font-weight:400;min-width:0;width:100%}
+.aif .row2{display:grid;gap:12px;grid-template-columns:1fr}
+@media(min-width:640px){.aif .row2{grid-template-columns:1fr 1fr}}
+.aiout{display:grid;gap:8px;margin-top:12px}
+.aiout p,.aiout ul{margin:0}.aiout ul{padding-left:20px;display:grid;gap:6px}
+.aiout h4{margin:8px 0 0;font-size:15px}
+.aiwarn{font-size:13.5px;color:var(--muted)}
+.aisrc a{overflow-wrap:anywhere}
+.aitbl{width:100%;border-collapse:collapse;font-size:14px}
+.aitbl th,.aitbl td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
+.aitbl thead th{font-size:12.5px;color:var(--muted);font-weight:700}
+.aitbl th[scope=row],.aitbl thead th:first-child{text-align:left;font-weight:700}
+.aitbl .aicol{font-weight:800;background:rgba(127,127,127,.08)}
+.ablist{display:grid;gap:6px;max-height:340px;overflow-y:auto;margin:8px 0;padding-right:4px}
+.how .tcard{margin:8px 12px 12px}
 .btn{border:1.5px solid var(--line);background:var(--bg);padding:9px 14px;min-height:44px;border-radius:8px;cursor:pointer;font-weight:700;font-size:14px;box-shadow:0 2px 0 var(--line);transition:transform .06s,box-shadow .06s}
 .btn:hover{border-color:var(--accent)}
 .btn:active{transform:translateY(2px);box-shadow:none}
@@ -627,6 +644,14 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
         <p class="bf-key">Under each game: the chance out of 100 that the home team wins, it is a draw, or the away team wins.</p>
       </div>
       <div id="bList"><div class="loading">Loading matches...</div></div>
+      <details class="how" id="abBox"><summary><span>AI news check for several games <small>(optional)</small></span></summary>
+        <p class="hint">Tick the games you want from the list above (it follows your day and league choices). The AI then checks them all in one go and gives news and its own chances for each. Your key and model are the same as on a match page.</p>
+        <details class="grp"><summary>AI settings: service, key and model</summary><div class="aif" data-aicfg="b"></div></details>
+        <div class="actions"><button type="button" class="btn small" id="abAll">Tick all</button><button type="button" class="btn small" id="abNone">Clear ticks</button><span class="status" id="abCount"></span></div>
+        <div class="ablist" id="abList"></div>
+        <div class="actions"><button type="button" class="btn primary" id="abGo">Run the AI check for ticked games</button><button type="button" class="btn" id="abStop" hidden>Stop</button><span class="status" id="abSt" aria-live="polite"></span></div>
+        <div id="abRes"></div>
+      </details>
     </aside>
     <main class="desk view" data-v="match" id="desk" data-tab="ov" hidden>
       <div class="mtabs" id="mtabs" role="tablist" aria-label="Parts of this match">
@@ -661,6 +686,16 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
 
       <section class="paper sec t-ov"><h2>The two teams <span id="confNote"></span></h2>
         <div class="twocol" id="teams"></div><p class="gap" id="gapNote"></p></section>
+
+      <section class="paper sec t-ov" id="aiSec" hidden>
+        <h2>Extra: AI news and second opinion <span>optional, with your own AI key</span></h2>
+        <p class="hint">Our chances above are done and stay as they are. If you want, an AI service can search the web for all the news it can find on this match, then give its own chances after weighing that news against our numbers and the bookmakers'. You do not have to use this.</p>
+        <details class="grp" id="aiBox"><summary>AI settings: service, key and model</summary>
+          <div class="aif" data-aicfg="m"></div>
+        </details>
+        <div class="actions"><button type="button" class="btn primary" id="aiGo">Get news and AI chances for this match</button><span class="status" id="aiSt" aria-live="polite"></span></div>
+        <div class="aiout" id="aiOut" aria-live="polite"></div>
+      </section>
 
       <section class="paper sec t-news" id="newsSec">
         <h2>Team news: injuries and lineups <span id="newsSub"></span></h2>
@@ -1110,6 +1145,7 @@ function selectFixture(id, scroll){
   $('desk').hidden = false;
   renderBoard(); syncForm(); renderAll(); startLive(); refreshWx();
   $('findTxt').value = S.notes || ''; $('findOut').innerHTML = '';
+  aiReset();
   try { const all = lsRead(); all._last = FX.id; lsWrite(all); } catch (e) {}
   const mh = $('mhCard'); mh.classList.remove('stamp-on'); void mh.offsetWidth; mh.classList.add('stamp-on');
   if (typeof openMatchView === 'function'){ if (scroll) openMatchView(); else syncNav(); }
@@ -1199,6 +1235,7 @@ function renderBoard(){
     html += '<button type="button" class="fx" data-id="' + esc(f.id) + '" aria-pressed="' + (FX && FX.id === f.id) + '"><span class="fx-time">' + (f.koKnown ? fmtTime.format(d) : '--:--') + '</span><span class="fx-teams">' + esc(H.name) + '<i>v</i>' + esc(A.name) + '</span>' + bar + '</button>';
   });
   $('bList').innerHTML = html || '<div class="loading">' + (BF.mode === 'live' ? 'No game is on right now.' : BF.mode === 'best' ? 'No match has a strong bet for these choices.' : 'No match found.') + ' <button type="button" class="lnk" data-reset="1">Show everything</button></div>';
+  try { aiBatchList(); } catch (e) {}
   box.scrollTop = keep;
 }
 
@@ -1640,6 +1677,388 @@ async function refreshWx(){
     syncForm(); persist(); renderAll();
   } catch (e) {}
 }
+
+/* ---------- optional AI news check (user's own API key, called straight from the browser) ---------- */
+const AIP = {
+  anthropic: {name:'Claude', model:'claude-sonnet-5-5', pref:/sonnet/i},
+  openai: {name:'ChatGPT', model:'gpt-5-mini', pref:/mini/i},
+  gemini: {name:'Gemini', model:'gemini-2.5-flash', pref:/flash(?!-lite)/i},
+  perplexity: {name:'Perplexity', model:'sonar-pro', pref:/^sonar-pro$/}
+};
+const AI_PERP = ['sonar-pro', 'sonar', 'sonar-reasoning-pro', 'sonar-deep-research'];
+const AILS = 'naija-ai-v1', AIKEYS = 'naija-ai-key', AIRLS = 'naija-ai-res-v1', AIMS = 'naija-ai-models';
+let AIBUSY = false, AICTRL = null, AIMODELS = {}, AIRES = {}, AIERR = {}, AIBSEL = {}, AIBRUN = [], ABBUSY = false, ABCTRL = null;
+const aiPrefRead = () => { try { return JSON.parse(localStorage.getItem(AILS) || '{}'); } catch (e) { return {}; } };
+const aiPrefWrite = o => { try { localStorage.setItem(AILS, JSON.stringify(o)); } catch (e) {} };
+function aiKeyRead(prov){
+  try { const s = sessionStorage.getItem(AIKEYS + ':' + prov); if (s) return {k: s, rem: false}; } catch (e) {}
+  try { const l = localStorage.getItem(AIKEYS + ':' + prov); if (l) return {k: l, rem: true}; } catch (e) {}
+  return {k: '', rem: false};
+}
+function aiKeyWrite(prov, key, rem){
+  try { sessionStorage.removeItem(AIKEYS + ':' + prov); } catch (e) {}
+  try { localStorage.removeItem(AIKEYS + ':' + prov); } catch (e) {}
+  if (!key) return;
+  try { (rem ? localStorage : sessionStorage).setItem(AIKEYS + ':' + prov, key); } catch (e) {}
+}
+/* finished checks are kept on this phone for one day so a refresh does not lose them (the key is never stored here) */
+function aiResLoad(){
+  try { const o = JSON.parse(localStorage.getItem(AIRLS) || '{}'), now = Date.now(); Object.keys(o).forEach(k => { if (o[k] && now - o[k].at < 864e5) AIRES[k] = o[k]; }); } catch (e) {}
+}
+function aiResSave(id, res){
+  AIRES[id] = res;
+  const ks = Object.keys(AIRES).sort((a, b) => AIRES[b].at - AIRES[a].at).slice(0, 40), o = {}; ks.forEach(k => { o[k] = AIRES[k]; });
+  AIRES = o; try { localStorage.setItem(AIRLS, JSON.stringify(o)); } catch (e) {}
+}
+aiResLoad();
+
+/* ----- settings block (used on the match page and in the list-page batch box) ----- */
+function aiCfgHTML(){
+  return '<div class="row2"><label>AI service<select data-f="prov">' + Object.keys(AIP).map(k => '<option value="' + k + '">' + AIP[k].name + '</option>').join('') + '</select></label>'
+    + '<label>Your API key<input type="password" data-f="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key here"></label></div>'
+    + '<div class="actions"><button type="button" class="btn" data-a="check">Check my key and list its models</button><span class="status" data-f="chk" aria-live="polite"></span></div>'
+    + '<label>Model <small style="font-weight:400">(the list comes from your key)</small><select data-f="model"></select></label>'
+    + '<label data-f="otherw" hidden>Type the model name<input type="text" data-f="other" autocomplete="off" autocapitalize="off" spellcheck="false"></label>'
+    + '<label class="chk" style="gap:8px;min-height:0"><input type="checkbox" data-f="rem"><span class="box" aria-hidden="true"></span><span class="chk-t">Remember the key on this phone (otherwise it is forgotten when you close the page)</span></label>'
+    + '<p class="aiwarn">Your key stays in this browser and goes only to the AI service you pick. It is never sent to us or saved in the site files. The service charges your own account for every search, and a check of many games costs more, so set a spending limit there. Do not tick "remember" on a shared phone or computer.</p>'
+    + '<div class="actions"><button type="button" class="btn small" data-a="forget">Remove saved key</button></div>';
+}
+const aiRoots = () => Array.prototype.slice.call(document.querySelectorAll('[data-aicfg]'));
+const aiF = (root, f) => root.querySelector('[data-f="' + f + '"]');
+function aiModelList(prov){
+  if (AIMODELS[prov]) return AIMODELS[prov];
+  try { const s = JSON.parse(sessionStorage.getItem(AIMS + ':' + prov) || 'null'); if (Array.isArray(s) && s.length){ AIMODELS[prov] = s; return s; } } catch (e) {}
+  return null;
+}
+function aiModelsFill(root){
+  const prov = aiF(root, 'prov').value, pf = aiPrefRead(), saved = (pf.models || {})[prov], sel = aiF(root, 'model');
+  let list = aiModelList(prov);
+  if (!list) list = prov === 'perplexity' ? AI_PERP.map(id => ({id, name: id})) : [];
+  if (saved && !list.some(m => m.id === saved)) list = [{id: saved, name: saved}].concat(list);
+  if (!list.length) list = [{id: AIP[prov].model, name: AIP[prov].model}];
+  sel.innerHTML = list.map(m => '<option value="' + esc(m.id) + '">' + esc(m.name && m.name !== m.id ? m.name + ' (' + m.id + ')' : m.id) + '</option>').join('') + '<option value="__other__">Other (type the name)</option>';
+  const pick = saved || (list.find(m => AIP[prov].pref.test(m.id)) || list[0]).id;
+  sel.value = list.some(m => m.id === pick) ? pick : list[0].id;
+  aiF(root, 'otherw').hidden = true;
+}
+function aiCfgFill(root){
+  const pf = aiPrefRead(), prov = AIP[pf.prov] ? pf.prov : 'anthropic';
+  aiF(root, 'prov').value = prov;
+  const k = aiKeyRead(prov); aiF(root, 'key').value = k.k; aiF(root, 'rem').checked = k.rem;
+  aiModelsFill(root);
+  aiF(root, 'chk').textContent = aiModelList(prov) ? aiModelList(prov).length + ' models from your key.' : '';
+}
+function aiCfgAll(){ aiRoots().forEach(aiCfgFill); }
+function aiCfg(root){
+  const prov = aiF(root, 'prov').value, sel = aiF(root, 'model').value;
+  return {prov, key: aiF(root, 'key').value.trim(), rem: aiF(root, 'rem').checked, model: sel === '__other__' ? aiF(root, 'other').value.trim() : sel};
+}
+function aiCfgSave(c){
+  const pf = aiPrefRead(); pf.prov = c.prov; pf.models = pf.models || {};
+  if (c.model) pf.models[c.prov] = c.model;
+  aiPrefWrite(pf); aiKeyWrite(c.prov, c.key, c.rem);
+}
+function aiCfgOk(c, st){
+  if (!c.key){ st('Paste your API key first.'); return false; }
+  if (/\s/.test(c.key) || c.key.length < 12){ st('That does not look like an API key.'); return false; }
+  if (!c.model){ st('Choose or type a model name.'); return false; }
+  return true;
+}
+
+/* ----- talking to the services ----- */
+function aiHead(prov, key){
+  if (prov === 'anthropic') return {'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'};
+  if (prov === 'gemini') return {'x-goog-api-key': key};
+  return {authorization: 'Bearer ' + key};
+}
+function aiErr(status, body){
+  let msg = '';
+  try { const j = JSON.parse(body); msg = (j.error && (j.error.message || j.error)) || j.message || ''; if (typeof msg !== 'string') msg = JSON.stringify(msg); } catch (e) {}
+  const base = status === 401 || status === 403 ? 'The service did not accept this key. Check that it is correct, active, and allowed to use web search.' : status === 404 ? 'The service does not know this model name. Choose another model.' : status === 429 ? 'Too many requests, or your account has no credit left. Check your usage limits there and try again later.' : status === 400 ? 'The service refused the request. This model may not support web search. Choose another model.' : 'The service had a problem (code ' + status + '). Try again in a minute.';
+  const e = new Error(base + (msg ? ' Message from the service: ' + msg.slice(0, 200) : '')); e.status = status; return e;
+}
+async function aiHttp(url, init){
+  let r; try { r = await fetch(url, init); } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+    const x = new Error('Could not reach the AI service. Check your internet. Some services block requests made straight from a web page; if it keeps failing, try another service.'); x.status = 0; throw x;
+  }
+  const body = await r.text(); if (!r.ok) throw aiErr(r.status, body);
+  try { return JSON.parse(body); } catch (e) { return {}; }
+}
+async function aiListModels(prov, key, signal){
+  const h = aiHead(prov, key);
+  if (prov === 'anthropic'){ const d = await aiHttp('https://api.anthropic.com/v1/models?limit=100', {headers: h, signal}); return (d.data || []).map(m => ({id: m.id, name: m.display_name || m.id})); }
+  if (prov === 'openai'){
+    const d = await aiHttp('https://api.openai.com/v1/models', {headers: h, signal});
+    return (d.data || []).filter(m => /^(gpt-|o\d|chatgpt)/i.test(m.id) && !/(embed|audio|tts|whisper|image|realtime|transcribe|moderation|dall|search-preview|instruct|codex|vision)/i.test(m.id)).sort((a, b) => (b.created || 0) - (a.created || 0)).map(m => ({id: m.id, name: m.id}));
+  }
+  if (prov === 'gemini'){
+    const d = await aiHttp('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers: h, signal});
+    return (d.models || []).filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0 && /gemini/i.test(m.name) && !/(embed|image|tts|aqa|vision|live|audio|robotics|computer)/i.test(m.name)).map(m => ({id: String(m.name).replace(/^models\//, ''), name: m.displayName || String(m.name).replace(/^models\//, '')}));
+  }
+  return AI_PERP.map(id => ({id, name: id}));
+}
+async function aiCheckKey(root){
+  const c = aiCfg(root), st = aiF(root, 'chk'), btn = root.querySelector('[data-a="check"]');
+  if (!c.key){ st.textContent = 'Paste your API key first.'; return; }
+  if (/\s/.test(c.key) || c.key.length < 12){ st.textContent = 'That does not look like an API key.'; return; }
+  if (c.prov === 'perplexity'){ aiKeyWrite(c.prov, c.key, c.rem); AIMODELS.perplexity = AI_PERP.map(id => ({id, name: id})); aiCfgAll(); aiF(root, 'chk').textContent = 'Perplexity has no model list, so the key is only tested when you run a check.'; return; }
+  btn.disabled = true; st.textContent = 'Checking your key...';
+  const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const list = await aiListModels(c.prov, c.key, ctrl.signal);
+    if (!list.length) throw new Error('The key works but no suitable models were listed. You can type a model name instead.');
+    AIMODELS[c.prov] = list; try { sessionStorage.setItem(AIMS + ':' + c.prov, JSON.stringify(list)); } catch (e) {}
+    aiCfgSave({prov: c.prov, key: c.key, rem: c.rem, model: ''});
+    aiRoots().forEach(r => { if (aiF(r, 'prov').value === c.prov){ aiF(r, 'key').value = c.key; aiF(r, 'rem').checked = c.rem; aiModelsFill(r); } });
+    aiF(root, 'chk').textContent = 'Key accepted. ' + list.length + ' models found. Pick one below.';
+  } catch (e) { aiF(root, 'chk').textContent = e && e.name === 'AbortError' ? 'That took too long. Try again.' : e.message; }
+  finally { clearTimeout(to); btn.disabled = false; }
+}
+
+/* ----- what we send, and what comes back ----- */
+function aiState(fx){
+  if (fx === FX && S) return S;
+  const auto = autoSetup(fx), saved = lsRead()[fx.id], s = mergeSaved(auto.s, saved && saved.s);
+  if (!s.news) s.news = {home:{}, away:{}};
+  return s;
+}
+function aiOurs(fx, s){
+  const m = fx.model ? modelFor(fx, s) : null;
+  return m ? {p: m.p1x2, o25: m.goals.o25, btts: m.goals.btts, gt: m.exp_total, corners: m.corners ? m.corners.exp : null, cards: m.cards ? m.cards.exp : null} : null;
+}
+function aiMkt(fx){ return fx.mkt && fx.mkt.fair ? {p: fx.mkt.fair, o25: fx.ou && fx.ou.fair_over != null ? fx.ou.fair_over : null, odds: fx.mkt.odds || null} : null; }
+function aiInj(fx){
+  const l = (fx === FX && LIVE && LIVE.injuries && LIVE.injuries.length) ? LIVE.injuries : ((fx.inj || []).map(x => ({side: x.s, name: x.n, pos: x.p, status: x.st})));
+  const H = T(fx.home).name, A = T(fx.away).name;
+  return l.filter(x => x.name).map(x => x.name + ' (' + (x.side === 'home' ? H : x.side === 'away' ? A : '?') + (x.status ? ', ' + x.status : '') + ')');
+}
+function aiPrompt(fx){
+  const s = aiState(fx), H = T(fx.home).name, A = T(fx.away).name, lg = (DATA.leagues[fx.league] || {}).name || fx.league;
+  const today = new Intl.DateTimeFormat('en-GB', {dateStyle:'full', timeZone:'Africa/Lagos'}).format(new Date());
+  const ko = fx.koKnown ? fmtDay.format(new Date(fx.ko)) + ' ' + fmtTime.format(new Date(fx.ko)) + ' Nigerian time' : 'kick-off time not confirmed';
+  const o = aiOurs(fx, s), b = aiMkt(fx), P = v => v == null ? 'n/a' : pc(v) + '%', L = [];
+  if (o) L.push('OUR MODEL (measured from past results; it does not read news): ' + H + ' win ' + P(o.p[0]) + ', draw ' + P(o.p[1]) + ', ' + A + ' win ' + P(o.p[2]) + '; Over 2.5 goals ' + P(o.o25) + '; both teams score ' + P(o.btts) + '; expected goals ' + f2(o.gt) + '.');
+  else L.push('OUR MODEL: no numbers for this match.');
+  if (b) L.push('BOOKMAKERS (average prices with the margin removed): ' + H + ' win ' + P(b.p[0]) + ', draw ' + P(b.p[1]) + ', ' + A + ' win ' + P(b.p[2]) + (b.o25 != null ? '; Over 2.5 goals ' + P(b.o25) : '') + (b.odds ? '. Raw average odds 1/X/2: ' + b.odds.join(' / ') : '') + '.');
+  else L.push('BOOKMAKERS: no prices found for this match.');
+  const inj = aiInj(fx), ws = [];
+  ['home', 'away'].forEach(sd => { const w = (s.news && s.news[sd]) || {}, n = Object.keys(w).filter(k => k !== 'who' && w[k]).length; if (n) ws.push((sd === 'home' ? H : A) + ': ' + n + ' news item(s) already ticked by the user'); });
+  return [
+    'You are a careful football analyst with web search. Today is ' + today + '.',
+    'Match: ' + H + ' v ' + A + ' (' + lg + '), ' + ko + '.',
+    '',
+    'STEP 1 - SEARCH EVERYTHING. Run many different searches (at least 6) and collect ALL the news available about this match and both teams. Cover: confirmed and doubtful injuries, suspensions, returning players; predicted or confirmed lineups and formations; coach press-conference quotes; recent form and results; head-to-head; travel, fatigue, fixture congestion and rotation; pitch, weather and kick-off conditions; referee and VAR; motivation (title race, relegation, cup games after this one); club turmoil, unpaid wages, transfers, manager changes; and any reliable match previews, expert predictions or odds movement.',
+    '',
+    'STEP 2 - REPORT THE NEWS. For each team list the items you found. Give the date and source of every item and mark it CONFIRMED (club or reliable outlet) or RUMOUR. Say "nothing found" for any point with no news. Never guess or invent. Ignore items older than about 14 days unless they still matter.',
+    '',
+    'STEP 3 - GIVE YOUR OWN CHANCES. Using the news you found, plus the two sets of numbers below, work out your own probabilities. Our model is measured from past results but cannot see news. Bookmaker prices already include most public news. Only move away from them when you found specific news that justifies it, and say how large your move is and why. Do not copy either set blindly.',
+    '',
+    L.join('\n')
+  ].concat(inj.length ? ['', 'Injury list the app already has from ESPN: ' + inj.join('; ')] : []).concat(ws.length ? ['', ws.join('. ')] : []).concat(s.notes ? ['', "The user's own notes: " + String(s.notes).slice(0, 600)] : []).concat([
+    '',
+    'FORMAT. Write in plain, simple English with short bullet points (under about 700 words). Use these headings: "' + H + ' news", "' + A + ' news", "Match conditions", "Does this change the picture?" (say plainly how the news shifts the numbers and why), "How I weighed it". Do not give betting tips.',
+    'Then finish with ONE fenced json block and nothing after it, with probabilities as decimals between 0 and 1 (p1 + px + p2 must equal 1):',
+    '```json',
+    '{"p1": 0.00, "px": 0.00, "p2": 0.00, "over25": 0.00, "btts": 0.00, "confidence": "low|medium|high", "news_impact": "none|small|moderate|large", "factors": ["up to 5 short strings: the main things behind your numbers"]}',
+    '```'
+  ]).join('\n');
+}
+function aiSend(prov, key, model, prompt, signal){
+  const J = {'content-type': 'application/json'}, h = Object.assign(aiHead(prov, key), J);
+  if (prov === 'anthropic') return {url: 'https://api.anthropic.com/v1/messages', init: {method:'POST', headers: h, body: JSON.stringify({model, max_tokens: 4096, tools: [{type:'web_search_20250305', name:'web_search', max_uses: 10}], messages: [{role:'user', content: prompt}]}), signal}};
+  if (prov === 'openai') return {url: 'https://api.openai.com/v1/responses', init: {method:'POST', headers: h, body: JSON.stringify({model, tools: [{type:'web_search'}], input: prompt}), signal}};
+  if (prov === 'gemini') return {url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', init: {method:'POST', headers: h, body: JSON.stringify({contents: [{parts: [{text: prompt}]}], tools: [{google_search: {}}]}), signal}};
+  return {url: 'https://api.perplexity.ai/chat/completions', init: {method:'POST', headers: h, body: JSON.stringify({model, messages: [{role:'user', content: prompt}]}), signal}};
+}
+function aiParse(prov, d){
+  let text = '', src = [];
+  const addSrc = (u, t) => { if (typeof u === 'string' && /^https:\/\//i.test(u) && !src.some(s => s.u === u)) src.push({u, t: t || u}); };
+  if (prov === 'anthropic'){
+    (d.content || []).forEach(b => {
+      if (b.type === 'text'){ text += b.text; (b.citations || []).forEach(c => addSrc(c.url, c.title)); }
+      if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) b.content.forEach(c => addSrc(c.url, c.title));
+    });
+  } else if (prov === 'openai'){
+    (d.output || []).forEach(o => { if (o.type === 'message') (o.content || []).forEach(c => { if (c.type === 'output_text'){ text += c.text; (c.annotations || []).forEach(a => { if (a.type === 'url_citation') addSrc(a.url, a.title); }); } }); });
+    if (!text && typeof d.output_text === 'string') text = d.output_text;
+  } else if (prov === 'gemini'){
+    const c = (d.candidates || [])[0] || {};
+    ((c.content || {}).parts || []).forEach(p => { if (p.text) text += p.text; });
+    (((c.groundingMetadata || {}).groundingChunks) || []).forEach(g => { if (g.web) addSrc(g.web.uri, g.web.title); });
+  } else {
+    text = (((d.choices || [])[0] || {}).message || {}).content || '';
+    (d.search_results || []).forEach(s => addSrc(s.url, s.title)); (d.citations || []).forEach(u => addSrc(u, u));
+  }
+  return {text: text.trim(), src};
+}
+/* pull the json block off the end of the answer; accept it only if the numbers make sense */
+function aiSplit(text){
+  let raw = null, cut = text.length;
+  const re = /```(?:json)?\s*(\{[\s\S]*?\})\s*```/gi; let m;
+  while ((m = re.exec(text))){ raw = m[1]; cut = m.index; }
+  if (!raw){ const i = text.lastIndexOf('{"p1"'); if (i >= 0){ const j = text.indexOf('}', i); if (j > i){ raw = text.slice(i, j + 1); cut = i; } } }
+  const out = {text: text.slice(0, cut).trim(), est: null};
+  if (!raw) return out;
+  let j; try { j = JSON.parse(raw); } catch (e) { return out; }
+  const n = v => { v = Number(v); if (!isFinite(v)) return null; if (v > 1 && v <= 100) v /= 100; return v >= 0 && v <= 1 ? v : null; };
+  const p = [n(j.p1), n(j.px), n(j.p2)];
+  if (p.some(v => v == null)){ out.est = {bad: true}; return out; }
+  const sum = p[0] + p[1] + p[2];
+  if (sum < 0.85 || sum > 1.15){ out.est = {bad: true}; return out; }
+  out.est = {p: p.map(v => v / sum), o25: n(j.over25), btts: n(j.btts), conf: /^(low|medium|high)$/i.test(j.confidence) ? j.confidence.toLowerCase() : null, impact: /^(none|small|moderate|large)$/i.test(j.news_impact) ? j.news_impact.toLowerCase() : null, factors: Array.isArray(j.factors) ? j.factors.slice(0, 5).map(x => String(x).slice(0, 160)) : []};
+  return out;
+}
+/* one full check of one match; returns the saved result or throws an error with a plain message */
+async function aiAnalyse(fx, c, signal){
+  const s = aiState(fx), q = aiSend(c.prov, c.key, c.model, aiPrompt(fx), signal);
+  const d = await aiHttp(q.url, q.init), o = aiParse(c.prov, d);
+  if (!o.text) throw new Error('The service answered but gave no text. Try again, or choose another model.');
+  const sp = aiSplit(o.text), ours = aiOurs(fx, s), mk = aiMkt(fx);
+  const res = {at: Date.now(), prov: c.prov, model: c.model, text: sp.text || o.text, src: o.src.slice(0, 12), est: sp.est, ours: ours ? {p: ours.p, o25: ours.o25, btts: ours.btts} : null, mkt: mk ? {p: mk.p, o25: mk.o25} : null};
+  aiResSave(fx.id, res); delete AIERR[fx.id];
+  return res;
+}
+
+/* ----- showing a result ----- */
+function aiFormat(t){
+  const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  let out = '', open = false;
+  String(t).split(/\r?\n/).forEach(raw => {
+    const l = raw.trim(), li = l.match(/^[-*•]\s+(.*)$/), hd = l.match(/^#{1,4}\s+(.*)$/);
+    if (li){ if (!open){ out += '<ul>'; open = true; } out += '<li>' + inl(li[1]) + '</li>'; return; }
+    if (open){ out += '</ul>'; open = false; }
+    if (!l) return;
+    out += hd ? '<h4>' + inl(hd[1]) + '</h4>' : /^\*\*[^*]+\*\*:?$/.test(l) ? '<h4>' + inl(l.replace(/:$/, '')) + '</h4>' : '<p>' + inl(l) + '</p>';
+  });
+  return out + (open ? '</ul>' : '');
+}
+function aiTable(fx, r){
+  const H = T(fx.home).name, A = T(fx.away).name, P = v => v == null ? '-' : pc(v) + '%', e = r.est && !r.est.bad ? r.est : null;
+  const row = (lab, o, b, a, ai) => '<tr><th scope="row">' + esc(lab) + '</th><td>' + P(o) + '</td><td>' + P(b) + '</td><td class="aicol">' + (ai ? P(a) : '-') + '</td></tr>';
+  const O = r.ours || {}, B = r.mkt || {}, op = O.p || [], bp = B.p || [], ep = e ? e.p : [];
+  return '<table class="aitbl"><thead><tr><th></th><th>Our model</th><th>Bookmakers</th><th class="aicol">AI (with news)</th></tr></thead><tbody>'
+    + row(H + ' win', op[0], bp[0], ep[0], e) + row('Draw', op[1], bp[1], ep[1], e) + row(A + ' win', op[2], bp[2], ep[2], e)
+    + row('Over 2.5 goals', O.o25, B.o25, e && e.o25, e && e.o25 != null) + row('Both teams score', O.btts, null, e && e.btts, e && e.btts != null) + '</tbody></table>';
+}
+function aiResHTML(fx, r){
+  const e = r.est, when = fmtDay.format(new Date(r.at)) + ' ' + fmtTime.format(new Date(r.at)) + ' WAT';
+  let h = '<div class="tcard"><div class="tn">News and chances from ' + esc((AIP[r.prov] || {}).name || r.prov) + '<span>' + esc(r.model) + ' &middot; ' + esc(when) + '</span></div>' + aiTable(fx, r);
+  if (e && !e.bad) h += '<p class="gap">' + (e.conf ? 'The AI says its confidence is <b>' + esc(e.conf) + '</b>' : 'Confidence not given') + (e.impact ? ', and the news changes the picture by <b>' + esc(e.impact) + '</b>' : '') + '.</p>' + (e.factors.length ? '<ul class="aisrc">' + e.factors.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '');
+  else h += '<p class="gap">The AI did not give usable numbers this time, so only the news is shown.</p>';
+  h += '<p class="aiwarn">The AI column is the AI\'s own judgement from what it found. Unlike our model it was never tested on past games, so treat it as a second opinion, not a measured chance.</p>';
+  h += aiFormat(r.text);
+  h += r.src.length ? '<h4>Sources</h4><ul class="aisrc">' + r.src.map(s => '<li><a href="' + esc(s.u) + '" target="_blank" rel="noopener noreferrer">' + esc(s.t) + '</a></li>').join('') + '</ul>' : '<p class="aiwarn">The service gave no sources. Treat everything above with extra care.</p>';
+  h += '<p class="aiwarn">AI can be wrong or out of date. Our own chances elsewhere in the app were not changed. Check the sources, and tick any real news yourself in the News tab.</p>';
+  return h + '<div class="actions"><button type="button" class="btn small" data-aicopy="' + esc(fx.id) + '">Copy this</button></div></div>';
+}
+function aiCopyText(fx, r){
+  const H = T(fx.home).name, A = T(fx.away).name, e = r.est && !r.est.bad ? r.est : null;
+  return [H + ' v ' + A, e ? 'AI chances: ' + H + ' ' + pc(e.p[0]) + '%, draw ' + pc(e.p[1]) + '%, ' + A + ' ' + pc(e.p[2]) + '%' : '', '', r.text, '', r.src.length ? 'Sources:\n' + r.src.map(s => s.u).join('\n') : ''].join('\n').trim();
+}
+
+/* ----- match page ----- */
+function aiShowMatch(){
+  if (!FX) return;
+  const r = AIRES[FX.id];
+  $('aiOut').innerHTML = r ? aiResHTML(FX, r) : '';
+}
+function aiReset(){
+  if (AICTRL){ try { AICTRL.abort(); } catch (e) {} }
+  AIBUSY = false; $('aiGo').disabled = false; $('aiSt').textContent = '';
+  const has = !!(FX && ((FX.mkt && FX.mkt.fair) || FX.model));
+  $('aiSec').hidden = !has;
+  if (has){ aiCfgAll(); aiShowMatch(); }
+}
+async function aiRun(){
+  if (AIBUSY || !FX) return;
+  const st = t => { $('aiSt').textContent = t || ''; }, c = aiCfg(document.querySelector('[data-aicfg="m"]'));
+  if (!aiCfgOk(c, st)) return;
+  aiCfgSave(c); const fxAt = FX; AIBUSY = true; $('aiGo').disabled = true; st('Searching all the news. This can take a few minutes.'); $('aiOut').innerHTML = '';
+  const ctrl = new AbortController(); AICTRL = ctrl; const to = setTimeout(() => ctrl.abort(), 240000);
+  try { await aiAnalyse(fxAt, c, ctrl.signal); if (FX === fxAt){ aiShowMatch(); st('Done.'); } }
+  catch (e) { if (FX === fxAt){ $('aiOut').innerHTML = '<p class="gap">' + esc(e && e.name === 'AbortError' ? 'It took too long, so we stopped. Try again.' : e.message) + '</p>'; st(''); } }
+  finally { clearTimeout(to); if (FX === fxAt){ AIBUSY = false; $('aiGo').disabled = false; } }
+}
+
+/* ----- list page: tick the games you want, run them all at once ----- */
+function aiBatchGames(){
+  if (!DATA) return [];
+  return DATA.fixtures.filter(f => bfMatch(f) && !isDone(f) && (f.mkt || f.model)).sort((a, b) => new Date(a.ko) - new Date(b.ko));
+}
+function aiBatchList(){
+  const box = $('abList'); if (!box) return;
+  const g = aiBatchGames();
+  box.innerHTML = g.length ? g.map(f => '<label class="chk"><input type="checkbox" data-abid="' + esc(f.id) + '"' + (AIBSEL[f.id] ? ' checked' : '') + '><span class="box" aria-hidden="true"></span><span class="chk-t">' + (f.koKnown ? fmtTime.format(new Date(f.ko)) : '--:--') + ' ' + esc(T(f.home).name) + ' v ' + esc(T(f.away).name) + ' <small>' + esc((DATA.leagues[f.league] || {}).short || f.league) + (AIRES[f.id] ? ' &middot; AI done' : '') + '</small></span></label>').join('') : '<p class="hint">No games with chances in the list above. Change the day or league filter.</p>';
+  aiBatchCount();
+}
+function aiBatchTicked(){ const ids = {}; aiBatchGames().forEach(f => { ids[f.id] = f; }); return Object.keys(AIBSEL).filter(k => AIBSEL[k] && ids[k]).map(k => ids[k]); }
+function aiBatchCount(){ const n = aiBatchTicked().length; $('abCount').textContent = n + (n === 1 ? ' game ticked' : ' games ticked'); }
+function aiBatchResults(){
+  const ids = AIBRUN.filter(id => AIRES[id] || AIERR[id]);
+  $('abRes').innerHTML = ids.map(id => {
+    const f = DATA.fixtures.find(x => x.id === id); if (!f) return '';
+    const r = AIRES[id], H = T(f.home).name, A = T(f.away).name, e = r && r.est && !r.est.bad ? r.est : null;
+    const sum = r ? (e ? 'AI: ' + pc(e.p[0]) + '/' + pc(e.p[1]) + '/' + pc(e.p[2]) + (r.ours ? ' &middot; ours ' + pc(r.ours.p[0]) + '/' + pc(r.ours.p[1]) + '/' + pc(r.ours.p[2]) : '') + (r.mkt ? ' &middot; bookies ' + pc(r.mkt.p[0]) + '/' + pc(r.mkt.p[1]) + '/' + pc(r.mkt.p[2]) : '') : 'news only') : 'failed';
+    return '<details class="how"><summary><span>' + esc(H) + ' v ' + esc(A) + ' <small>' + sum + '</small></span></summary>' + (r ? aiResHTML(f, r) : '<p class="gap">' + esc(AIERR[id]) + '</p>') + '<div class="actions"><button type="button" class="btn small" data-abopen="' + esc(id) + '">Open this match</button></div></details>';
+  }).join('') + (AIBRUN.length ? '<p class="hint">Home / draw / away chances in %. Open a game for the full table, news and sources.</p>' : '');
+}
+async function aiBatchRun(){
+  if (ABBUSY) return;
+  const st = t => { $('abSt').textContent = t || ''; }, c = aiCfg(document.querySelector('[data-aicfg="b"]')), games = aiBatchTicked();
+  if (!games.length){ st('Tick at least one game first.'); return; }
+  if (!aiCfgOk(c, st)) return;
+  if (games.length > 15 && !confirm('You ticked ' + games.length + ' games. Each one uses many searches on your own account. Continue?')) return;
+  aiCfgSave(c); ABBUSY = true; ABCTRL = new AbortController(); $('abGo').disabled = true; $('abStop').hidden = false;
+  AIBRUN = games.map(f => f.id); aiBatchResults();
+  let next = 0, done = 0, stop = false;
+  const worker = async () => {
+    while (!stop && next < games.length){
+      const f = games[next++], ctrl = new AbortController(), kill = () => ctrl.abort(), to = setTimeout(kill, 240000);
+      ABCTRL.signal.addEventListener('abort', kill);
+      try { await aiAnalyse(f, c, ctrl.signal); }
+      catch (e) {
+        AIERR[f.id] = e && e.name === 'AbortError' ? (ABCTRL.signal.aborted ? 'Stopped.' : 'Took too long.') : e.message;
+        if (e && (e.status === 401 || e.status === 403 || e.status === 429 || e.status === 404 || e.status === 400)) stop = true;   // the same problem would repeat for every game
+      }
+      clearTimeout(to); done++; st('Checked ' + done + ' of ' + games.length + '...'); aiBatchResults(); aiBatchList();
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  const ok = games.filter(f => AIRES[f.id] && AIBRUN.indexOf(f.id) >= 0 && !AIERR[f.id]).length;
+  st(ABCTRL.signal.aborted ? 'Stopped. ' + ok + ' finished.' : stop ? 'Stopped early because of an error. ' + ok + ' finished. See the message under the failed game.' : 'Done. ' + ok + ' of ' + games.length + ' finished.');
+  ABBUSY = false; $('abGo').disabled = false; $('abStop').hidden = true; aiBatchResults(); aiBatchList();
+  if (FX) aiShowMatch();
+}
+
+/* ----- events ----- */
+aiRoots().forEach(r => { r.innerHTML = aiCfgHTML(); });
+document.addEventListener('change', e => {
+  if (e.target.hasAttribute && e.target.hasAttribute('data-abid')){ AIBSEL[e.target.getAttribute('data-abid')] = e.target.checked; aiBatchCount(); return; }
+  const root = e.target.closest && e.target.closest('[data-aicfg]'); if (!root) return;
+  const f = e.target.getAttribute('data-f');
+  if (f === 'prov'){ const pf = aiPrefRead(); pf.prov = e.target.value; aiPrefWrite(pf); aiCfgAll(); }
+  else if (f === 'model'){ aiF(root, 'otherw').hidden = e.target.value !== '__other__'; if (e.target.value !== '__other__'){ const c = aiCfg(root), pf = aiPrefRead(); pf.models = pf.models || {}; pf.models[c.prov] = c.model; aiPrefWrite(pf); aiRoots().forEach(r => { if (r !== root) aiModelsFill(r); }); } }
+  else if (f === 'other'){ const c = aiCfg(root), pf = aiPrefRead(); pf.models = pf.models || {}; if (c.model) pf.models[c.prov] = c.model; aiPrefWrite(pf); }
+  else if (f === 'key'){ const c = aiCfg(root); if (c.key.length >= 12 && !/\s/.test(c.key)){ aiKeyWrite(c.prov, c.key, c.rem); aiCheckKey(root); } }
+  else if (f === 'rem'){ const c = aiCfg(root); if (c.key) aiKeyWrite(c.prov, c.key, c.rem); }
+});
+document.addEventListener('click', e => {
+  const t = e.target, root = t.closest && t.closest('[data-aicfg]'), a = t.getAttribute && t.getAttribute('data-a');
+  if (root && a === 'check') aiCheckKey(root);
+  else if (root && a === 'forget'){ const c = aiCfg(root); aiKeyWrite(c.prov, '', false); aiRoots().forEach(r => { if (aiF(r, 'prov').value === c.prov){ aiF(r, 'key').value = ''; aiF(r, 'rem').checked = false; } }); delete AIMODELS[c.prov]; try { sessionStorage.removeItem(AIMS + ':' + c.prov); } catch (x) {} aiRoots().forEach(r => { aiModelsFill(r); aiF(r, 'chk').textContent = 'Key removed from this phone.'; }); }
+  const cp = t.closest && t.closest('[data-aicopy]');
+  if (cp){ const f = DATA.fixtures.find(x => x.id === cp.getAttribute('data-aicopy')), r = f && AIRES[f.id]; if (r) try { navigator.clipboard.writeText(aiCopyText(f, r)); cp.textContent = 'Copied'; } catch (x) { cp.textContent = 'Could not copy'; } }
+  const op = t.closest && t.closest('[data-abopen]');
+  if (op){ selectFixture(op.getAttribute('data-abopen'), true); }
+});
+$('aiGo').addEventListener('click', aiRun);
+$('abGo').addEventListener('click', aiBatchRun);
+$('abStop').addEventListener('click', () => { if (ABCTRL) ABCTRL.abort(); });
+$('abAll').addEventListener('click', () => { aiBatchGames().forEach(f => { AIBSEL[f.id] = true; }); aiBatchList(); });
+$('abNone').addEventListener('click', () => { AIBSEL = {}; aiBatchList(); });
+aiCfgAll();
+
 /* ---------- usual teams: who normally starts, and what a missing player costs ---------- */
 let SQ = null, SUGS = [];
 const accent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
