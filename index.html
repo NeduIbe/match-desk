@@ -1771,18 +1771,20 @@ function aiHead(prov, key){
   if (prov === 'gemini') return {'x-goog-api-key': key};
   return {authorization: 'Bearer ' + key};
 }
-function aiErr(status, body){
+function aiErr(status, body, url){
   let msg = '';
   try { const j = JSON.parse(body); msg = (j.error && (j.error.message || j.error)) || j.message || ''; if (typeof msg !== 'string') msg = JSON.stringify(msg); } catch (e) {}
-  const base = status === 401 || status === 403 ? 'The service did not accept this key. Check that it is correct, active, and allowed to use web search.' : status === 404 ? 'The service does not know this model name. Choose another model.' : status === 429 ? 'Too many requests, or your account has no credit left. Check your usage limits there and try again later.' : status === 400 ? 'The service refused the request. This model may not support web search. Choose another model.' : 'The service had a problem (code ' + status + '). Try again in a minute.';
-  const e = new Error(base + (msg ? ' Message from the service: ' + msg.slice(0, 200) : '')); e.status = status; return e;
+  const google = /googleapis|aistudio|generativelanguage/i.test(String(url || '') + body), none = /limit:\s*0/i.test(body), daily = /PerDay|per day|daily/i.test(body);
+  const base = status === 401 || status === 403 ? 'The service did not accept this key. Check that it is correct, active, and allowed to use web search.' : status === 404 ? 'The service does not know this model name. Choose another model.' : status === 429 ? (google ? (none ? 'Google gives this model no free allowance on your plan. Open the model list and choose a Flash model, for example gemini-2.5-flash or a flash-lite one.' : daily ? 'Your free Google allowance for this model is used up for today. It resets once a day (around 9am Nigerian time). Choose another Flash model, or try again tomorrow.' : 'Google\'s free plan allows only a few requests a minute, and Google Search inside them is limited too. Wait a minute and try again, check fewer games at once, or choose another Flash model.') : 'Too many requests, or your account has no credit left. Check your usage limits there and try again later.') : status === 400 ? 'The service refused the request. This model may not support web search. Choose another model.' : 'The service had a problem (code ' + status + '). Try again in a minute.';
+  const e = new Error(base + (msg && !(status === 429 && google) ? ' Message from the service: ' + msg.slice(0, 200) : '')); e.status = status;
+  const ra = body.match(/retry in ([\d.]+)s/i) || body.match(/"retryDelay"\s*:\s*"([\d.]+)s"/i); e.retryAfter = ra ? Math.ceil(parseFloat(ra[1])) : 0; e.hard = none || daily; return e;
 }
 async function aiHttp(url, init){
   let r; try { r = await fetch(url, init); } catch (e) {
     if (e && e.name === 'AbortError') throw e;
     const x = new Error('Could not reach the AI service. Check your internet. Some services block requests made straight from a web page; if it keeps failing, try another service.'); x.status = 0; throw x;
   }
-  const body = await r.text(); if (!r.ok) throw aiErr(r.status, body);
+  const body = await r.text(); if (!r.ok) throw aiErr(r.status, body, url);
   try { return JSON.parse(body); } catch (e) { return {}; }
 }
 async function aiListModels(prov, key, signal){
@@ -1910,9 +1912,17 @@ function aiSplit(text){
   return out;
 }
 /* one full check of one match; returns the saved result or throws an error with a plain message */
-async function aiAnalyse(fx, c, signal){
+async function aiAnalyse(fx, c, signal, onWait){
   const s = aiState(fx), q = aiSend(c.prov, c.key, c.model, aiPrompt(fx), signal);
-  const d = await aiHttp(q.url, q.init), o = aiParse(c.prov, d);
+  let d;
+  try { d = await aiHttp(q.url, q.init); }
+  catch (e) {
+    if (!(e && e.status === 429 && !e.hard && e.retryAfter <= 70) || (signal && signal.aborted)) throw e;
+    if (onWait) onWait(e.retryAfter + 2);
+    await new Promise((ok, no) => { const t = setTimeout(ok, (e.retryAfter + 2) * 1000); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); no(new DOMException('Aborted', 'AbortError')); }); });
+    d = await aiHttp(q.url, q.init);
+  }
+  const o = aiParse(c.prov, d);
   if (!o.text) throw new Error('The service answered but gave no text. Try again, or choose another model.');
   const sp = aiSplit(o.text), ours = aiOurs(fx, s), mk = aiMkt(fx);
   const res = {at: Date.now(), prov: c.prov, model: c.model, text: sp.text || o.text, src: o.src.slice(0, 12), est: sp.est, ours: ours ? {p: ours.p, o25: ours.o25, btts: ours.btts} : null, mkt: mk ? {p: mk.p, o25: mk.o25} : null};
@@ -1975,8 +1985,8 @@ async function aiRun(){
   const st = t => { $('aiSt').textContent = t || ''; }, c = aiCfg(document.querySelector('[data-aicfg="m"]'));
   if (!aiCfgOk(c, st)) return;
   aiCfgSave(c); const fxAt = FX; AIBUSY = true; $('aiGo').disabled = true; st('Searching all the news. This can take a few minutes.'); $('aiOut').innerHTML = '';
-  const ctrl = new AbortController(); AICTRL = ctrl; const to = setTimeout(() => ctrl.abort(), 240000);
-  try { await aiAnalyse(fxAt, c, ctrl.signal); if (FX === fxAt){ aiShowMatch(); st('Done.'); } }
+  const ctrl = new AbortController(); AICTRL = ctrl; const to = setTimeout(() => ctrl.abort(), 360000);
+  try { await aiAnalyse(fxAt, c, ctrl.signal, n => st('Google asked us to wait ' + n + ' seconds (free plan limit). Waiting, then trying again...')); if (FX === fxAt){ aiShowMatch(); st('Done.'); } }
   catch (e) { if (FX === fxAt){ $('aiOut').innerHTML = '<p class="gap">' + esc(e && e.name === 'AbortError' ? 'It took too long, so we stopped. Try again.' : e.message) + '</p>'; st(''); } }
   finally { clearTimeout(to); if (FX === fxAt){ AIBUSY = false; $('aiGo').disabled = false; } }
 }
@@ -2014,9 +2024,9 @@ async function aiBatchRun(){
   let next = 0, done = 0, stop = false;
   const worker = async () => {
     while (!stop && next < games.length){
-      const f = games[next++], ctrl = new AbortController(), kill = () => ctrl.abort(), to = setTimeout(kill, 240000);
+      const f = games[next++], ctrl = new AbortController(), kill = () => ctrl.abort(), to = setTimeout(kill, 360000);
       ABCTRL.signal.addEventListener('abort', kill);
-      try { await aiAnalyse(f, c, ctrl.signal); }
+      try { await aiAnalyse(f, c, ctrl.signal, n => st('Waiting ' + n + ' seconds for the free plan limit, then trying again...')); }
       catch (e) {
         AIERR[f.id] = e && e.name === 'AbortError' ? (ABCTRL.signal.aborted ? 'Stopped.' : 'Took too long.') : e.message;
         if (e && (e.status === 401 || e.status === 403 || e.status === 429 || e.status === 404 || e.status === 400)) stop = true;   // the same problem would repeat for every game
@@ -2024,7 +2034,7 @@ async function aiBatchRun(){
       clearTimeout(to); done++; st('Checked ' + done + ' of ' + games.length + '...'); aiBatchResults(); aiBatchList();
     }
   };
-  await Promise.all([worker(), worker()]);
+  await Promise.all(c.prov === 'gemini' ? [worker()] : [worker(), worker()]);   // Google's free plan allows very few requests a minute, so one at a time
   const ok = games.filter(f => AIRES[f.id] && AIBRUN.indexOf(f.id) >= 0 && !AIERR[f.id]).length;
   st(ABCTRL.signal.aborted ? 'Stopped. ' + ok + ' finished.' : stop ? 'Stopped early because of an error. ' + ok + ' finished. See the message under the failed game.' : 'Done. ' + ok + ' of ' + games.length + ' finished.');
   ABBUSY = false; $('abGo').disabled = false; $('abStop').hidden = true; aiBatchResults(); aiBatchList();
