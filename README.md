@@ -9,6 +9,13 @@ Only bet money you can afford to lose. 18+.
 2. `index.html` is the whole app. It reads the files in `data/` and runs in your phone's browser. GitHub Pages hosts it.
 3. Your own record (picks, odds you took, notes) is stored on your phone only. Use **Record > Save backup file** now and then.
 
+## Optional: AI news check
+Two places, both optional and both off until you paste your own API key (Claude, ChatGPT, Gemini or Perplexity):
+- **Match page, Overview tab:** one game. The app asks the service to search the web for all the news it can find, then to give its own chances after weighing that news against our model and the bookmakers. You see our model, the bookmakers and the AI side by side. Our own numbers are never changed.
+- **Matches list, "AI news check for several games":** tick the games you want (it follows the day and league filters) and run them all in one go. Two games are checked at a time. It stops early on a key, credit or model error.
+
+After you paste a key the app asks that service which models the key can use, so you pick from a real list. The key stays in your browser and goes only to the service you choose; it is forgotten when you close the page unless you tick "Remember". Finished checks are kept on the phone for a day (never the key). The service bills your own account, so set a spending limit there. The AI's chances are its own judgement and were not back-tested like ours.
+
 ## What is measured and what is a guess
 - **Measured from real results:** league goals, corners, cards, home advantage, how much to trust a team's record, how many recent games to use, whether home/away records should be split, club strength (ClubElo), basketball team strength.
 - **Guesses from the guide (labelled in the app):** weather, pitch, travel, NPFL rules, referee moods. The Record screen checks, on your own finished picks, whether the checklist adds anything.
