@@ -2094,11 +2094,32 @@ def archive_models(arch, fixtures, teams, leagues):
 
 # ---------------------------------------------------------------- basketball: real scores from ESPN, our own ratings worked out from them
 # slug, name, short name, days per request, extra request options, days of past results to read
+#
+# FIX (Dec 2026) - why the NBA and WNBA were missing from the app:
+#   These two used to ask ESPN for 7 days at once (a date range such as dates=20261211-20261217).
+#   ESPN answered "HTTP 400 Bad Request" to that, so the script skipped the whole league and
+#   data/basketball.json ended up with college games only (see its "notes" field for the error).
+#   The college leagues ask for ONE day per request, and ESPN accepts that, so NBA and WNBA now
+#   do the same (days-per-request changed from 7 to 1).
+#
+#   KEEP REQUESTS LOW (the site also runs on Netlify, which has daily/monthly request limits):
+#   One request is made per day per league, so requests per run = (days back + 7 ahead).
+#   - Days back is 45 for the NBA (was 120) and 30 for the college leagues (was 45). The NBA gets a
+#     longer window because each team plays only ~13 games in 30 days, which is thin for ratings.
+#     That is ~53 requests for the NBA and ~37 for each college league per run. Going back up to 120
+#     would more than double the NBA cost. Do not go under ~30: ratings need at least 20 finished games.
+#   - WNBA is SKIPPED from November to April (see basketball_update): it is off-season, so every
+#     request would come back empty and only waste the daily/monthly allowance.
+#   - Total per run is now about 53 + 37 + 37 = ~127 requests (+ up to 40 NBA injury lookups).
+#     The workflow now runs 2 times a day (see .github/workflows/daily.yml), so roughly 250-330
+#     requests a day. To cut further: lower the days-back number below, or run the workflow
+#     once a day. Note: every push to the main branch also starts a run.
+#   If the 400 error ever comes back, check data/basketball.json > "notes" first.
 BB_LEAGUES = {
-    'nba': ('nba', 'NBA', 'NBA', 7, {'limit': 300}, 120),
-    'wnba': ('wnba', 'WNBA', 'WNBA', 7, {'limit': 300}, 120),
-    'mcb': ('mens-college-basketball', "Men's college basketball", 'College men', 1, {'groups': '50', 'limit': 400}, 45),
-    'wcb': ('womens-college-basketball', "Women's college basketball", 'College women', 1, {'groups': '50', 'limit': 400}, 45),
+    'nba': ('nba', 'NBA', 'NBA', 1, {'limit': 300}, 45),      # was 7 days per request (ESPN refused, 400) and 120 days back; 45 gives ~20 games per team
+    'wnba': ('wnba', 'WNBA', 'WNBA', 1, {'limit': 300}, 30),   # was 7 days per request (ESPN refused, 400) and 120 days back
+    'mcb': ('mens-college-basketball', "Men's college basketball", 'College men', 1, {'groups': '50', 'limit': 400}, 30),      # was 45 days back
+    'wcb': ('womens-college-basketball', "Women's college basketball", 'College women', 1, {'groups': '50', 'limit': 400}, 30),  # was 45 days back
 }
 
 
@@ -2272,6 +2293,10 @@ def basketball_update():
     leagues, teams, games, notes = {}, {}, [], []
     inj_budget = 40
     for key, (slug, name, short, step, extra, back_days) in BB_LEAGUES.items():
+        # WNBA is off-season from November to April: skip it so we do not spend ~37 requests on empty days.
+        # To bring it back sooner or later, change the months in this list.
+        if key == 'wnba' and NOW.month in (11, 12, 1, 2, 3, 4):
+            continue
         try:
             d0 = (NOW - timedelta(days=back_days)).strftime('%Y%m%d')
             evs = [x for x in (bb_parse(e) for e in bb_events(slug, d0, d1, step, extra)) if x]
