@@ -52,3 +52,10 @@ Basketball games come from ESPN, one request per day per league, so the number o
 - **Total:** about 127 requests per run, plus up to 40 NBA injury lookups, and 2 runs a day.
 - **If the NBA is missing from the app:** open `data/basketball.json` and read the `notes` field. It says what ESPN refused. A past cause was asking ESPN for 7 days at once, which it answered with "HTTP 400 Bad Request". The fix was to ask for 1 day at a time.
 - **To use fewer requests:** lower the days-back number in `BB_LEAGUES` (do not go under about 30, because the ratings need at least 20 finished games), or run the workflow once a day in `daily.yml`.
+
+## Optional AI analysis (football and basketball)
+Every game that has not finished has an optional AI button (on the match page for football, inside each game card for basketball). It sends our numbers, the team form and the injury list to an AI service of your choice, which searches the web for news and gives its own numbers next to ours. Our own numbers are never changed by it.
+- **Services:** Claude, ChatGPT, Gemini or Perplexity. Pick one in the "AI settings" box and paste your own API key.
+- **The key** stays in your browser and is sent only to the AI service. It is never saved in the site files or on GitHub. The same key and settings are shared by football and basketball.
+- **Cost:** each tap is paid for on your own AI account, so set a spending limit there.
+- **Where the code is:** football uses `aiPrompt()` and basketball uses `bbAiPrompt()` in `index.html`. Results are kept on the phone for 24 hours.

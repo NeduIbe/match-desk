@@ -613,6 +613,7 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
       <div class="chips scroll" id="bbDays" role="group" aria-label="Pick a day"></div>
       <label class="lgsel"><span>League</span><select id="bbLg" aria-label="Pick a basketball league"></select></label>
     </div>
+    <details class="grp" id="bbAiBox"><summary>AI settings: service, key and model (for the optional AI analysis on each game)</summary><div class="aif" data-aicfg="k"></div></details>
     <div id="bbList"><div class="loading">Loading basketball...</div></div>
     <details class="how" open><summary>How far can you trust these numbers?</summary>
       <ul id="bbTrust" class="bb-trust"></ul>
@@ -1686,6 +1687,9 @@ const AIP = {
   perplexity: {name:'Perplexity', model:'sonar-pro', pref:/^sonar-pro$/}
 };
 const AI_PERP = ['sonar-pro', 'sonar', 'sonar-reasoning-pro', 'sonar-deep-research'];
+/* "My plan has no web search" mode: no search tool is sent, so it also works on free plans. The AI only weighs the data the app gives it. */
+const AI_NOSEARCH = 'IMPORTANT: web search is NOT available for this check. Do not search and do not pretend to have searched. Skip the searching steps. Use only the data given below and your general knowledge. State clearly in your answer that no live news was checked, and do not claim anything about current injuries, lineups or recent news beyond what is given below. Keep the same format, and still end with the json block.';
+const AI_NSNOTE = '<p class="aiwarn">Web search was off for this check, so the AI did not look up live news. It only weighed the data already in the app, so it can miss late injuries and lineup changes.</p>';
 const AILS = 'naija-ai-v1', AIKEYS = 'naija-ai-key', AIRLS = 'naija-ai-res-v1', AIMS = 'naija-ai-models';
 let AIBUSY = false, AICTRL = null, AIMODELS = {}, AIRES = {}, AIERR = {}, AIBSEL = {}, AIBRUN = [], ABBUSY = false, ABCTRL = null;
 const aiPrefRead = () => { try { return JSON.parse(localStorage.getItem(AILS) || '{}'); } catch (e) { return {}; } };
@@ -1720,6 +1724,7 @@ function aiCfgHTML(){
     + '<label>Model <small style="font-weight:400">(the list comes from your key)</small><select data-f="model"></select></label>'
     + '<label data-f="otherw" hidden>Type the model name<input type="text" data-f="other" autocomplete="off" autocapitalize="off" spellcheck="false"></label>'
     + '<label class="chk" style="gap:8px;min-height:0"><input type="checkbox" data-f="rem"><span class="box" aria-hidden="true"></span><span class="chk-t">Remember the key on this phone (otherwise it is forgotten when you close the page)</span></label>'
+    + '<label class="chk" style="gap:8px;min-height:0"><input type="checkbox" data-f="nosearch"><span class="box" aria-hidden="true"></span><span class="chk-t">My plan has no web search (or it keeps failing): analyse using only the data already in the app, with no news lookup. This works on free plans.</span></label>'
     + '<p class="aiwarn">Your key stays in this browser and goes only to the AI service you pick. It is never sent to us or saved in the site files. The service charges your own account for every search, and a check of many games costs more, so set a spending limit there. Do not tick "remember" on a shared phone or computer.</p>'
     + '<div class="actions"><button type="button" class="btn small" data-a="forget">Remove saved key</button></div>';
 }
@@ -1744,6 +1749,7 @@ function aiModelsFill(root){
 function aiCfgFill(root){
   const pf = aiPrefRead(), prov = AIP[pf.prov] ? pf.prov : 'anthropic';
   aiF(root, 'prov').value = prov;
+  aiF(root, 'nosearch').checked = !!pf.nosearch;
   const k = aiKeyRead(prov); aiF(root, 'key').value = k.k; aiF(root, 'rem').checked = k.rem;
   aiModelsFill(root);
   aiF(root, 'chk').textContent = aiModelList(prov) ? aiModelList(prov).length + ' models from your key.' : '';
@@ -1751,10 +1757,11 @@ function aiCfgFill(root){
 function aiCfgAll(){ aiRoots().forEach(aiCfgFill); }
 function aiCfg(root){
   const prov = aiF(root, 'prov').value, sel = aiF(root, 'model').value;
-  return {prov, key: aiF(root, 'key').value.trim(), rem: aiF(root, 'rem').checked, model: sel === '__other__' ? aiF(root, 'other').value.trim() : sel};
+  return {prov, key: aiF(root, 'key').value.trim(), rem: aiF(root, 'rem').checked, nosearch: aiF(root, 'nosearch').checked, model: sel === '__other__' ? aiF(root, 'other').value.trim() : sel};
 }
 function aiCfgSave(c){
   const pf = aiPrefRead(); pf.prov = c.prov; pf.models = pf.models || {};
+  if (c.nosearch !== undefined) pf.nosearch = !!c.nosearch;
   if (c.model) pf.models[c.prov] = c.model;
   aiPrefWrite(pf); aiKeyWrite(c.prov, c.key, c.rem);
 }
@@ -1775,7 +1782,7 @@ function aiErr(status, body, url){
   let msg = '';
   try { const j = JSON.parse(body); msg = (j.error && (j.error.message || j.error)) || j.message || ''; if (typeof msg !== 'string') msg = JSON.stringify(msg); } catch (e) {}
   const google = /googleapis|aistudio|generativelanguage/i.test(String(url || '') + body), none = /limit:\s*0/i.test(body), daily = /PerDay|per day|daily/i.test(body);
-  const base = status === 401 || status === 403 ? 'The service did not accept this key. Check that it is correct, active, and allowed to use web search.' : status === 404 ? 'The service does not know this model name. Choose another model.' : status === 429 ? (google ? (none ? 'Google gives this model no free allowance on your plan. Open the model list and choose a Flash model, for example gemini-2.5-flash or a flash-lite one.' : daily ? 'Your free Google allowance for this model is used up for today. It resets once a day (around 9am Nigerian time). Choose another Flash model, or try again tomorrow.' : 'Google\'s free plan allows only a few requests a minute, and Google Search inside them is limited too. Wait a minute and try again, check fewer games at once, or choose another Flash model.') : 'Too many requests, or your account has no credit left. Check your usage limits there and try again later.') : status === 400 ? 'The service refused the request. This model may not support web search. Choose another model.' : 'The service had a problem (code ' + status + '). Try again in a minute.';
+  const base = status === 401 || status === 403 ? 'The service did not accept this key. Check that it is correct, active, and allowed to use web search.' : status === 404 ? 'The service does not know this model name. Choose another model.' : status === 429 ? (google ? (none ? 'Google gives this model no free allowance on your plan. Open the model list and choose a Flash model, for example gemini-2.5-flash or a flash-lite one.' : daily ? 'Your free Google allowance for this model is used up for today. It resets once a day (around 9am Nigerian time). Choose another Flash model, or try again tomorrow.' : 'Google\'s free plan allows only a few requests a minute, and Google Search inside them is limited too. Wait a minute and try again, check fewer games at once, choose another Flash model (the flash-lite ones allow more per minute), or tick the box about no web search in the AI settings.') : 'Too many requests, or your account has no credit left. Check your usage limits there and try again later.') : status === 400 ? 'The service refused the request. This model may not support web search. Choose another model.' : 'The service had a problem (code ' + status + '). Try again in a minute.';
   const e = new Error(base + (msg && !(status === 429 && google) ? ' Message from the service: ' + msg.slice(0, 200) : '')); e.status = status;
   const ra = body.match(/retry in ([\d.]+)s/i) || body.match(/"retryDelay"\s*:\s*"([\d.]+)s"/i); e.retryAfter = ra ? Math.ceil(parseFloat(ra[1])) : 0; e.hard = none || daily; return e;
 }
@@ -1866,11 +1873,11 @@ function aiPrompt(fx){
     '```'
   ]).join('\n');
 }
-function aiSend(prov, key, model, prompt, signal){
+function aiSend(prov, key, model, prompt, signal, search){   // search === false: send no web search tool (for plans that do not have it)
   const J = {'content-type': 'application/json'}, h = Object.assign(aiHead(prov, key), J);
-  if (prov === 'anthropic') return {url: 'https://api.anthropic.com/v1/messages', init: {method:'POST', headers: h, body: JSON.stringify({model, max_tokens: 4096, tools: [{type:'web_search_20250305', name:'web_search', max_uses: 10}], messages: [{role:'user', content: prompt}]}), signal}};
-  if (prov === 'openai') return {url: 'https://api.openai.com/v1/responses', init: {method:'POST', headers: h, body: JSON.stringify({model, tools: [{type:'web_search'}], input: prompt}), signal}};
-  if (prov === 'gemini') return {url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', init: {method:'POST', headers: h, body: JSON.stringify({contents: [{parts: [{text: prompt}]}], tools: [{google_search: {}}]}), signal}};
+  if (prov === 'anthropic') return {url: 'https://api.anthropic.com/v1/messages', init: {method:'POST', headers: h, body: JSON.stringify({model, max_tokens: 4096, tools: search === false ? undefined : [{type:'web_search_20250305', name:'web_search', max_uses: 10}], messages: [{role:'user', content: prompt}]}), signal}};
+  if (prov === 'openai') return {url: 'https://api.openai.com/v1/responses', init: {method:'POST', headers: h, body: JSON.stringify({model, tools: search === false ? undefined : [{type:'web_search'}], input: prompt}), signal}};
+  if (prov === 'gemini') return {url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', init: {method:'POST', headers: h, body: JSON.stringify({contents: [{parts: [{text: prompt}]}], tools: search === false ? undefined : [{google_search: {}}]}), signal}};
   return {url: 'https://api.perplexity.ai/chat/completions', init: {method:'POST', headers: h, body: JSON.stringify({model, messages: [{role:'user', content: prompt}]}), signal}};
 }
 function aiParse(prov, d){
@@ -1913,7 +1920,7 @@ function aiSplit(text){
 }
 /* one full check of one match; returns the saved result or throws an error with a plain message */
 async function aiAnalyse(fx, c, signal, onWait){
-  const s = aiState(fx), q = aiSend(c.prov, c.key, c.model, aiPrompt(fx), signal);
+  const s = aiState(fx), q = aiSend(c.prov, c.key, c.model, (c.nosearch ? AI_NOSEARCH + '\n\n' : '') + aiPrompt(fx), signal, !c.nosearch);
   let d;
   try { d = await aiHttp(q.url, q.init); }
   catch (e) {
@@ -1925,7 +1932,7 @@ async function aiAnalyse(fx, c, signal, onWait){
   const o = aiParse(c.prov, d);
   if (!o.text) throw new Error('The service answered but gave no text. Try again, or choose another model.');
   const sp = aiSplit(o.text), ours = aiOurs(fx, s), mk = aiMkt(fx);
-  const res = {at: Date.now(), prov: c.prov, model: c.model, text: sp.text || o.text, src: o.src.slice(0, 12), est: sp.est, ours: ours ? {p: ours.p, o25: ours.o25, btts: ours.btts} : null, mkt: mk ? {p: mk.p, o25: mk.o25} : null};
+  const res = {at: Date.now(), prov: c.prov, model: c.model, text: sp.text || o.text, src: o.src.slice(0, 12), est: sp.est, ours: ours ? {p: ours.p, o25: ours.o25, btts: ours.btts} : null, mkt: mk ? {p: mk.p, o25: mk.o25} : null, ns: !!c.nosearch};
   aiResSave(fx.id, res); delete AIERR[fx.id];
   return res;
 }
@@ -1953,7 +1960,7 @@ function aiTable(fx, r){
 }
 function aiResHTML(fx, r){
   const e = r.est, when = fmtDay.format(new Date(r.at)) + ' ' + fmtTime.format(new Date(r.at)) + ' WAT';
-  let h = '<div class="tcard"><div class="tn">News and chances from ' + esc((AIP[r.prov] || {}).name || r.prov) + '<span>' + esc(r.model) + ' &middot; ' + esc(when) + '</span></div>' + aiTable(fx, r);
+  let h = '<div class="tcard"><div class="tn">News and chances from ' + esc((AIP[r.prov] || {}).name || r.prov) + '<span>' + esc(r.model) + ' &middot; ' + esc(when) + '</span></div>' + aiTable(fx, r) + (r.ns ? AI_NSNOTE : '');
   if (e && !e.bad) h += '<p class="gap">' + (e.conf ? 'The AI says its confidence is <b>' + esc(e.conf) + '</b>' : 'Confidence not given') + (e.impact ? ', and the news changes the picture by <b>' + esc(e.impact) + '</b>' : '') + '.</p>' + (e.factors.length ? '<ul class="aisrc">' + e.factors.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '');
   else h += '<p class="gap">The AI did not give usable numbers this time, so only the news is shown.</p>';
   h += '<p class="aiwarn">The AI column is the AI\'s own judgement from what it found. Unlike our model it was never tested on past games, so treat it as a second opinion, not a measured chance.</p>';
@@ -2052,6 +2059,7 @@ document.addEventListener('change', e => {
   else if (f === 'other'){ const c = aiCfg(root), pf = aiPrefRead(); pf.models = pf.models || {}; if (c.model) pf.models[c.prov] = c.model; aiPrefWrite(pf); }
   else if (f === 'key'){ const c = aiCfg(root); if (c.key.length >= 12 && !/\s/.test(c.key)){ aiKeyWrite(c.prov, c.key, c.rem); aiCheckKey(root); } }
   else if (f === 'rem'){ const c = aiCfg(root); if (c.key) aiKeyWrite(c.prov, c.key, c.rem); }
+  else if (f === 'nosearch'){ const pf = aiPrefRead(); pf.nosearch = e.target.checked; aiPrefWrite(pf); aiCfgAll(); }
 });
 document.addEventListener('click', e => {
   const t = e.target, root = t.closest && t.closest('[data-aicfg]'), a = t.getAttribute && t.getAttribute('data-a');
@@ -3044,7 +3052,7 @@ function bbCard(g){
   if (p && (p.n[0] < 8 || p.n[1] < 8)) tags.push('<span class="tag rot">few games so far</span>');
   const out = (g.inj || []).filter(i => /out/i.test(i.st)).length;
   if (out) tags.push('<span class="tag rot">' + out + (out === 1 ? ' player out' : ' players out') + '</span>');
-  let h = '<details class="bb-g"><summary><span class="bb-t">' + fmtTime.format(d) + '<small>' + fmtDay.format(d) + '</small></span><span class="bb-m"><b>' + esc(H.name) + '</b><em>v</em><b>' + esc(A.name) + '</b>';
+  let h = '<details class="bb-g" data-gid="' + esc(g.id) + '"><summary><span class="bb-t">' + fmtTime.format(d) + '<small>' + fmtDay.format(d) + '</small></span><span class="bb-m"><b>' + esc(H.name) + '</b><em>v</em><b>' + esc(A.name) + '</b>';
   if (p) h += '<span class="bb-bar" aria-hidden="true"><i style="width:' + Math.round(p.pw * 100) + '%"></i></span><span class="bb-ch">' + esc(H.abbr || H.name) + ' wins ' + Math.round(p.pw * 100) + ' in 100 &middot; ' + esc(A.abbr || A.name) + ' wins ' + Math.round((1 - p.pw) * 100) + ' in 100</span>';
   else if (!done && !live) h += '<span class="bb-ch">No numbers yet (not enough finished games for one of the teams)</span>';
   h += '<span class="bb-tags">' + (lg.short ? '<span class="tag">' + esc(lg.short) + '</span>' : '') + tags.join('') + '</span></span></summary><div class="bb-body">';
@@ -3061,9 +3069,10 @@ function bbCard(g){
   const inj = g.inj || [];
   if (g.lg === 'nba' || g.lg === 'wnba'){
     if (g.inj) h += '<div class="bb-lab">Injury list from ESPN <small>(may be incomplete)</small></div>' + (inj.length ? ['home', 'away'].map(sd => { const l = inj.filter(i => i.s === sd); return l.length ? '<p class="bb-inj"><b>' + esc((sd === 'home' ? H : A).name) + ':</b> ' + l.map(i => esc(i.n) + (i.p ? ' (' + esc(i.p) + ')' : '') + ' ' + esc(i.st || '')).join(', ') + '</p>' : ''; }).join('') : '<p class="hint">ESPN lists nobody as injured.</p>') +
-      '<p class="hint">Our numbers do not change for injuries. A missing star can move a basketball game a lot. Check this list, and the lineup before the game.</p>';
-    else h += '<p class="hint">No injury list yet. It is read up to 2 days before the game. Our numbers do not change for injuries, so check the news before you bet.</p>';
+      '<p class="hint">Our numbers do not change for injuries. A missing star can move a basketball game a lot. Check this list, and the lineup before the game. The optional AI analysis below can weigh the injuries for you.</p>';
+    else h += '<p class="hint">No injury list yet. It is read up to 2 days before the game. Our numbers do not change for injuries, so check the news before you bet, or use the optional AI analysis below.</p>';
   }
+  h += bbAiHTML(g);
   h += '<div class="bb-two">' + [H, A].map((t, i) => '<div class="tcard"><div class="tn">' + esc(t.name) + '<span>' + (i ? 'away' : 'home') + '</span></div>' +
     (t.n ? '<div class="tl"><b>' + t.w + 'W ' + t.l + 'L</b> in ' + t.n + ' games this season</div><div class="form5">' + t.form.map(x => '<span class="pill ' + (x === 'W' ? 'W' : 'L') + '">' + x + '</span>').join('') + '</div>' +
       '<div class="tl">' + t.ppg + ' points scored, ' + t.oppg + ' let in a game</div>' : '<div class="tl">No finished games found for this team yet.</div>') + '</div>').join('') + '</div>';
@@ -3081,7 +3090,9 @@ function bbRender(){
     return '<button type="button" class="chip-b" data-day="' + k + '" aria-pressed="' + (BB.day === k) + '">' + lab + '</button>';
   }).join('');
   const list = bbGames();
+  const openIds = {}; box.querySelectorAll('details.bb-g[open]').forEach(d => { openIds[d.getAttribute('data-gid')] = true; });   // keep opened games open when the list refreshes
   box.innerHTML = list.length ? list.map(bbCard).join('') : '<div class="loading">No basketball games found for this choice.' + (BBD.notes && BBD.notes.length ? ' ' + esc(BBD.notes[0]) : '') + '</div>';
+  box.querySelectorAll('details.bb-g').forEach(d => { if (openIds[d.getAttribute('data-gid')]) d.open = true; });
   const t = $('bbTrust');
   t.innerHTML = lgs.map(k => {
     const l = BBD.leagues[k], b = l.back;
@@ -3115,6 +3126,151 @@ document.addEventListener('click', e => {
   const d = e.target.closest('#bbDays [data-day]'); if (d){ BB.day = d.dataset.day; bbRender(); }
 });
 $('bbLg').addEventListener('change', () => { BB.lg = $('bbLg').value; BB.day = 'any'; bbRender(); });
+/* ----- basketball: optional AI news and second opinion -----
+   Uses the same AI key, service and model as the football screen (see the AI settings box on this screen).
+   The key stays in the browser and is sent only to the AI service the user picks. Nothing here changes our own numbers.
+   Results are saved on the phone for 24 hours under the id 'bb:<game id>' (same store as football, see aiResSave). */
+let BBAIBUSY = '', BBAICTRL = null;
+const bbAiKey = g => 'bb:' + g.id;
+function bbAiLines(g){   // the bookmaker lines the user typed on this game card, if any
+  const o = {};
+  document.querySelectorAll('input[data-bb]').forEach(i => { if (i.dataset.g === g.id){ const v = parseFloat(String(i.value).replace(',', '.')); if (!isNaN(v)) o[i.dataset.bb] = v; } });
+  return o;
+}
+function bbAiPrompt(g){
+  const H = bbT(g.home), A = bbT(g.away), lg = BBD.leagues[g.lg] || {}, p = g.pred, back = lg.back;
+  const today = new Intl.DateTimeFormat('en-GB', {dateStyle: 'full', timeZone: 'Africa/Lagos'}).format(new Date());
+  const ko = fmtDay.format(new Date(g.ko)) + ' ' + fmtTime.format(new Date(g.ko)) + ' Nigerian time';
+  const team = (t, side) => t.n ? t.name + ' (' + side + '): ' + t.w + ' wins and ' + t.l + ' losses in ' + t.n + ' games this season, last five results ' + (t.form || []).join(' ') + ', scores ' + t.ppg + ' and lets in ' + t.oppg + ' points a game.' : t.name + ' (' + side + '): no finished games in our data.';
+  const L = [];
+  if (p){
+    L.push('OUR MODEL (worked out only from the final scores of this season; it does NOT know about injuries, rest days, trades or lineups): ' + H.name + ' win chance ' + Math.round(p.pw * 100) + '%, ' + A.name + ' ' + Math.round((1 - p.pw) * 100) + '%. Expected score ' + H.name + ' ' + Math.round(p.h) + ' - ' + Math.round(p.a) + ' ' + A.name + '. Expected margin (home minus away) ' + p.margin.toFixed(1) + ' points. Expected total points ' + p.total.toFixed(1) + '.');
+    if (back) L.push('In a test on games it had not seen, our model picked the winner in ' + Math.round(back.acc * 100) + ' of 100 games.');
+    if (p.n && (p.n[0] < 8 || p.n[1] < 8)) L.push('Warning: one of the teams has fewer than 8 finished games in our data, so our numbers are rough.');
+  } else L.push('OUR MODEL: no numbers for this game (not enough finished games for one of the teams).');
+  L.push(team(H, 'home'), team(A, 'away'));
+  const inj = (g.inj || []).filter(i => i.n).map(i => i.n + ' (' + (i.s === 'home' ? H.name : A.name) + (i.p ? ', ' + i.p : '') + (i.st ? ', ' + i.st : '') + ')');
+  L.push(g.inj ? (inj.length ? 'Injury list the app already has from ESPN (may be incomplete): ' + inj.join('; ') + '.' : 'ESPN lists nobody as injured (the list may be incomplete).') : 'The app has no injury list for this game yet.');
+  const ln = bbAiLines(g);
+  if (ln.tot != null) L.push('The user typed this bookmaker total points line: ' + ln.tot + '.');
+  if (ln.spr != null) L.push('The user typed this handicap for ' + H.name + ': ' + (ln.spr > 0 ? '+' : '') + ln.spr + '.');
+  return [
+    'You are a careful basketball analyst with web search. Today is ' + today + '.',
+    'Game: ' + H.name + ' (home) v ' + A.name + ' (away), ' + (lg.name || g.lg) + ', ' + ko + '.',
+    '',
+    'STEP 1 - SEARCH EVERYTHING. Run many different searches (at least 6) and collect ALL the news available about this game and both teams. Cover: who is confirmed out, doubtful, questionable or probable (stars first); players returning; load management and minutes limits; expected starting lineups; rest days, back-to-back games, travel and schedule congestion; recent form and the last few results; head-to-head this season; trades, new signings and coaching changes; what is at stake (standings, playoff or tournament position, rankings for college teams); home-court and venue factors.',
+    '',
+    'STEP 2 - REPORT THE NEWS. For each team list the items you found. Give the date and source of every item and mark it CONFIRMED (team or reliable outlet) or RUMOUR. Say "nothing found" for any point with no news. Never guess or invent. Ignore items older than about 10 days unless they still matter.',
+    '',
+    'STEP 3 - GIVE YOUR OWN NUMBERS. Using the news you found plus our model below, give your own chance that the home team wins, the expected margin and the expected total points. Our model is measured from past scores but cannot see news. In basketball one missing star can move a game by several points, so move away from our numbers only when you found specific news that justifies it, and say how big your move is and why. If you found no relevant news, stay close to our numbers. Do not copy them blindly.',
+    '',
+    L.join('\n'),
+    '',
+    'FORMAT. Write in plain, simple English with short bullet points (under about 700 words). Use these headings: "' + H.name + ' news", "' + A.name + ' news", "Rest, travel and schedule", "Does this change the picture?" (say plainly how the news shifts the numbers and why), "How I weighed it". Do not give betting tips.',
+    'Then finish with ONE fenced json block and nothing after it. p_home is a decimal between 0 and 1. margin is the expected home points minus away points (negative if the away team is favoured). total is the expected total points:',
+    '```json',
+    '{"p_home": 0.00, "margin": 0.0, "total": 0.0, "confidence": "low|medium|high", "news_impact": "none|small|moderate|large", "factors": ["up to 5 short strings: the main things behind your numbers"]}',
+    '```'
+  ].join('\n');
+}
+/* pull the json block off the end of the answer; accept the numbers only if they make sense */
+function bbAiSplit(text){
+  const out = {text: text, est: null}, i = text.lastIndexOf('{"p_home"');
+  if (i < 0) return out;
+  const j = text.indexOf('}', i); if (j < 0) return out;
+  let cut = i; const f = text.lastIndexOf('```', i);
+  if (f >= 0 && text.slice(f + 3, i).replace(/json/i, '').trim() === '') cut = f;   // also drop the opening fence
+  out.text = text.slice(0, cut).trim();
+  let o; try { o = JSON.parse(text.slice(i, j + 1)); } catch (e) { return out; }
+  let ph = Number(o.p_home); if (isFinite(ph) && ph >= 2 && ph <= 100) ph /= 100;   // 62 means 62%; something like 1.4 is not a valid chance, so it is rejected below
+  if (!isFinite(ph) || ph < 0.01 || ph > 0.99){ out.est = {bad: true}; return out; }
+  const mg = Number(o.margin), tt = Number(o.total);
+  out.est = {ph: ph, margin: isFinite(mg) && Math.abs(mg) <= 60 ? mg : null, total: isFinite(tt) && tt >= 80 && tt <= 320 ? tt : null,
+    conf: /^(low|medium|high)$/i.test(o.confidence) ? o.confidence.toLowerCase() : null,
+    impact: /^(none|small|moderate|large)$/i.test(o.news_impact) ? o.news_impact.toLowerCase() : null,
+    factors: Array.isArray(o.factors) ? o.factors.slice(0, 5).map(x => String(x).slice(0, 160)) : []};
+  return out;
+}
+function bbAiTable(g, r){
+  const H = bbT(g.home), A = bbT(g.away), e = r.est && !r.est.bad ? r.est : null, o = r.ours;
+  const pct = v => v == null ? '-' : Math.round(v * 100) + '%', n1 = v => v == null ? '-' : v.toFixed(1);
+  const row = (lab, a, b) => '<tr><th scope="row">' + esc(lab) + '</th><td>' + a + '</td><td class="aicol">' + b + '</td></tr>';
+  return '<table class="aitbl"><thead><tr><th></th><th>Our model</th><th class="aicol">AI (with news)</th></tr></thead><tbody>'
+    + row(H.name + ' win', o ? pct(o.pw) : '-', e ? pct(e.ph) : '-')
+    + row(A.name + ' win', o ? pct(1 - o.pw) : '-', e ? pct(1 - e.ph) : '-')
+    + row('Expected margin (' + H.name + ' minus ' + A.name + ')', o ? n1(o.margin) : '-', e ? n1(e.margin) : '-')
+    + row('Expected total points', o ? n1(o.total) : '-', e ? n1(e.total) : '-')
+    + '</tbody></table>';
+}
+function bbAiResHTML(g, r){
+  const e = r.est, when = fmtDay.format(new Date(r.at)) + ' ' + fmtTime.format(new Date(r.at)) + ' WAT';
+  let h = '<div class="tcard"><div class="tn">News and numbers from ' + esc((AIP[r.prov] || {}).name || r.prov) + '<span>' + esc(r.model) + ' &middot; ' + esc(when) + '</span></div>' + bbAiTable(g, r) + (r.ns ? AI_NSNOTE : '');
+  if (e && !e.bad) h += '<p class="gap">' + (e.conf ? 'The AI says its confidence is <b>' + esc(e.conf) + '</b>' : 'Confidence not given') + (e.impact ? ', and the news changes the picture by <b>' + esc(e.impact) + '</b>' : '') + '.</p>' + (e.factors.length ? '<ul class="aisrc">' + e.factors.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '');
+  else h += '<p class="gap">The AI did not give usable numbers this time, so only the news is shown.</p>';
+  h += '<p class="aiwarn">The AI column is the judgement of the AI itself, from what it found. Unlike our model it was never tested on past games, so treat it as a second opinion, not a measured chance.</p>';
+  h += aiFormat(r.text);
+  h += r.src.length ? '<h4>Sources</h4><ul class="aisrc">' + r.src.map(s => '<li><a href="' + esc(s.u) + '" target="_blank" rel="noopener noreferrer">' + esc(s.t) + '</a></li>').join('') + '</ul>' : '<p class="aiwarn">The service gave no sources. Treat everything above with extra care.</p>';
+  h += '<p class="aiwarn">AI can be wrong or out of date. Our own numbers above were not changed. Check the sources and the team lineup before the game.</p>';
+  return h + '<div class="actions"><button type="button" class="btn small" data-bbcopy="' + esc(g.id) + '">Copy this</button></div></div>';
+}
+function bbAiCopyText(g, r){
+  const H = bbT(g.home), A = bbT(g.away), e = r.est && !r.est.bad ? r.est : null;
+  return [H.name + ' v ' + A.name, e ? 'AI numbers: ' + H.name + ' win ' + Math.round(e.ph * 100) + '%, ' + A.name + ' win ' + Math.round((1 - e.ph) * 100) + '%' + (e.margin != null ? ', margin ' + e.margin.toFixed(1) : '') + (e.total != null ? ', total ' + e.total.toFixed(1) : '') : '', '', r.text, '', r.src.length ? 'Sources:\n' + r.src.map(s => s.u).join('\n') : ''].join('\n').trim();
+}
+function bbAiHTML(g){   // the AI block inside one game card (not shown for finished games)
+  if (g.state === 'post') return '';
+  const r = AIRES[bbAiKey(g)], busy = BBAIBUSY === g.id;
+  return '<div class="bb-ai"><div class="bb-lab">AI news and second opinion <small>(optional, uses your own AI key)</small></div>'
+    + '<p class="hint">Our numbers above stay as they are. The AI searches the web for injury, rest and lineup news, then gives its own numbers next to ours. Each tap is paid for on your own AI account.</p>'
+    + '<div class="actions"><button type="button" class="btn primary small" data-bbai="' + esc(g.id) + '"' + (BBAIBUSY ? ' disabled' : '') + '>' + (r ? 'Run the AI analysis again' : 'Get AI analysis for this game') + '</button><span class="status" data-bbaist="' + esc(g.id) + '" aria-live="polite">' + (busy ? 'Searching the news. This can take a few minutes.' : '') + '</span></div>'
+    + '<div class="aiout" data-bbaiout="' + esc(g.id) + '">' + (r ? bbAiResHTML(g, r) : '') + '</div></div>';
+}
+async function bbAiRun(id){
+  if (BBAIBUSY || !BBD) return;
+  const g = BBD.games.find(x => x.id === id); if (!g) return;
+  const byAttr = a => Array.prototype.find.call(document.querySelectorAll('[' + a + ']'), el => el.getAttribute(a) === id) || null;
+  const st = t => { const el = byAttr('data-bbaist'); if (el) el.textContent = t || ''; };
+  const c = aiCfg(document.querySelector('[data-aicfg="k"]'));
+  if (!aiCfgOk(c, st)){ $('bbAiBox').open = true; return; }
+  aiCfgSave(c); BBAIBUSY = id;
+  document.querySelectorAll('[data-bbai]').forEach(b => { b.disabled = true; });
+  st('Searching the news. This can take a few minutes.');
+  const o0 = byAttr('data-bbaiout'); if (o0) o0.innerHTML = '';
+  const ctrl = new AbortController(); BBAICTRL = ctrl; const to = setTimeout(() => ctrl.abort(), 360000);
+  try {
+    const q = aiSend(c.prov, c.key, c.model, (c.nosearch ? AI_NOSEARCH + '\n\n' : '') + bbAiPrompt(g), ctrl.signal, !c.nosearch); let d;
+    try { d = await aiHttp(q.url, q.init); }
+    catch (e) {   // free plans can ask us to wait a little: wait once, then try again (same as football)
+      if (!(e && e.status === 429 && !e.hard && e.retryAfter <= 70) || ctrl.signal.aborted) throw e;
+      st('The service asked us to wait ' + (e.retryAfter + 2) + ' seconds. Waiting, then trying again...');
+      await new Promise((ok, no) => { const t = setTimeout(ok, (e.retryAfter + 2) * 1000); ctrl.signal.addEventListener('abort', () => { clearTimeout(t); no(new DOMException('Aborted', 'AbortError')); }); });
+      d = await aiHttp(q.url, q.init);
+    }
+    const o = aiParse(c.prov, d);
+    if (!o.text) throw new Error('The service answered but gave no text. Try again, or choose another model.');
+    const sp = bbAiSplit(o.text), p = g.pred;
+    const res = {at: Date.now(), prov: c.prov, model: c.model, text: sp.text || o.text, src: o.src.slice(0, 12), est: sp.est, ours: p ? {pw: p.pw, margin: p.margin, total: p.total} : null, ns: !!c.nosearch};
+    aiResSave(bbAiKey(g), res);
+    const o1 = byAttr('data-bbaiout'); if (o1) o1.innerHTML = bbAiResHTML(g, res);
+    st('Done.');
+  } catch (e) {
+    const o2 = byAttr('data-bbaiout');
+    if (o2) o2.innerHTML = '<p class="gap">' + esc(e && e.name === 'AbortError' ? 'It took too long, so we stopped. Try again.' : (e && e.message) || 'Something went wrong. Try again.') + '</p>';
+    st('');
+  } finally {
+    clearTimeout(to); BBAIBUSY = ''; BBAICTRL = null;
+    document.querySelectorAll('[data-bbai]').forEach(b => { b.disabled = false; });
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-bbai]'); if (b){ bbAiRun(b.getAttribute('data-bbai')); return; }
+  const cp = e.target.closest && e.target.closest('[data-bbcopy]');
+  if (cp){
+    const g = BBD && BBD.games.find(x => x.id === cp.getAttribute('data-bbcopy')), r = g && AIRES[bbAiKey(g)];
+    if (r) { try { navigator.clipboard.writeText(bbAiCopyText(g, r)); cp.textContent = 'Copied'; } catch (x) { cp.textContent = 'Could not copy'; } }
+  }
+});
+
 function bbSync(){ document.querySelectorAll('[data-sport]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.sport === 'bb') === (VIEW === 'bball')))); }
 bbLoad(); setInterval(bbLoad, 20 * 60 * 1000);
 
