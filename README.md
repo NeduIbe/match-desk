@@ -5,7 +5,7 @@ It shows chances, goals, corners and cards, and a checklist of things that can m
 Only bet money you can afford to lose. 18+.
 
 ## How it works (one minute)
-1. `update.py` runs 4 times a day on GitHub (see `.github/workflows/daily.yml`). It reads free public data, builds the numbers and writes files into `data/`.
+1. `update.py` runs 2 times a day on GitHub, at 05:30 and 17:30 Nigerian time (see `.github/workflows/daily.yml`). It reads free public data, builds the numbers and writes files into `data/`. Every push to the `main` branch also starts a run.
 2. `index.html` is the whole app. It reads the files in `data/` and runs in your phone's browser. GitHub Pages hosts it.
 3. Your own record (picks, odds you took, notes) is stored on your phone only. Use **Record > Save backup file** now and then.
 
@@ -43,3 +43,12 @@ On a computer: `python3 -m unittest discover -s tests -v`
 - The bookmaker odds in the results files are an average taken before kick-off, not always the closing price.
 - Corners and cards use the same recent-games number as goals but it was not tested on its own.
 - Picks are saved on the phone only when the app is opened before kick-off.
+
+## Basketball data and request limits
+Basketball games come from ESPN, one request per day per league, so the number of requests per run is the days read back plus 7 days ahead. The site also runs on Netlify, which has daily and monthly limits, so the numbers are kept low on purpose. The settings are in `BB_LEAGUES` in `update.py`, and the comments there explain each one.
+- **NBA:** reads 45 days back (about 53 requests per run).
+- **College men and women:** read 30 days back (about 37 requests each per run).
+- **WNBA:** skipped from November to April because it is off-season. It starts again by itself in May.
+- **Total:** about 127 requests per run, plus up to 40 NBA injury lookups, and 2 runs a day.
+- **If the NBA is missing from the app:** open `data/basketball.json` and read the `notes` field. It says what ESPN refused. A past cause was asking ESPN for 7 days at once, which it answered with "HTTP 400 Bad Request". The fix was to ask for 1 day at a time.
+- **To use fewer requests:** lower the days-back number in `BB_LEAGUES` (do not go under about 30, because the ratings need at least 20 finished games), or run the workflow once a day in `daily.yml`.
