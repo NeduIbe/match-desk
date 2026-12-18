@@ -2,7 +2,10 @@ name: Daily update
 
 on:
   schedule:
-    - cron: "30 4,10,16,22 * * *"   # 05:30, 11:30, 17:30 and 23:30 Nigerian time
+    # Runs 2 times a day (was 4) to stay inside the daily/monthly request limits (Netlify and ESPN).
+    # Times are UTC; Nigeria is UTC+1, so this is 05:30 and 17:30 Nigerian time (morning, and before the evening matches).
+    # To run once a day, keep just one hour here, for example "30 4 * * *".
+    - cron: "30 4,16 * * *"   # 05:30 and 17:30 Nigerian time
   workflow_dispatch:           # lets you press "Run workflow" by hand
   push:
     branches: [main]
