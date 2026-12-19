@@ -59,3 +59,13 @@ Every game that has not finished has an optional AI button (on the match page fo
 - **The key** stays in your browser and is sent only to the AI service. It is never saved in the site files or on GitHub. The same key and settings are shared by football and basketball.
 - **Cost:** each tap is paid for on your own AI account, so set a spending limit there.
 - **Where the code is:** football uses `aiPrompt()` and basketball uses `bbAiPrompt()` in `index.html`. Results are kept on the phone for 24 hours.
+
+## The simple look (colours, layout, screen sizes)
+The app is designed to be easy for an average player. All of the look is in one block of styles at the end of the style section in `index.html`, under the heading "SIMPLE LOOK". To go back to the old look, delete that block.
+- **Colours:** green means good or home win, amber means draw or take care, red means live or bad, grey is neutral. The colour key is shown under the match lists. Light and dark mode both use the same meanings.
+- **Text:** bigger, with no tiny capital letters or code-style numbers.
+- **Picks cards:** each card shows the bet, one coloured chance label (for example "Likely: 62 in 100"), the price to look for, and two buttons. The checklist and value details are under "Why this pick?".
+- **Basketball:** opens on today's games, with the NBA first, then WNBA, then college.
+- **Matches filters:** the screen keeps only the main controls in view (sport, search, All games / Best bets / Live now, and the day). League and the extra narrowing and ordering options are folded into one "More filters" box. A small number on it shows how many of those are active, and "Show everything" clears all filters.
+- **Navigation:** the bottom bar (top bar on wide screens) has Picks, Matches, This match, Scores and My record. "This match" appears only when a match is chosen. Opening a match from Picks, Scores or the Matches list shows a Back link that returns to the screen you came from. Inside a match, the tabs (Overview, News, Odds, Checklist, Live) work with the Left, Right, Home and End keys, and all tap targets are at least 44 px.
+- **Screen sizes:** checked from a small phone (320 px wide) up to a wide desktop (1280 px), in light and dark mode, with nothing sticking out sideways. The day buttons on Picks scroll sideways instead of taking five rows.

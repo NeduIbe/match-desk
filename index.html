@@ -528,13 +528,74 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
 .pk-chip i{font-style:normal;font-weight:600;color:var(--muted)}
 .pk-chip.val{border-color:var(--accent)}
 .pk-v{font-weight:700;color:var(--ink)!important}
+/* ===== SIMPLE LOOK (Dec 2026) =====
+   Cleaner colours, bigger and plainer text, calmer tags. This block comes last on purpose, so it overrides the older styles above.
+   To go back to the old look, delete everything from here down to the closing style tag. Colour meaning used everywhere:
+   green = good / home win, amber = draw or care, red = live or bad, grey = neutral. */
+:root{--bg:#F1F4F2;--surface:#FFFFFF;--ink:#14201A;--muted:#4D5A53;--line:#D3DBD6;--accent:#0A7D4F;--accent-ink:#FFFFFF;--good-bg:#E3F4EA;--bad:#C0392B;--away:#B26A00;--warn-bg:#FFF3D6;--live:#D93025;--shadow:0 1px 2px rgba(20,32,26,.08),0 6px 14px -8px rgba(20,32,26,.25);--grain:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme='light']){--bg:#0E1512;--surface:#17201C;--ink:#EAF2ED;--muted:#A5B3AB;--line:#2B3832;--accent:#34D399;--accent-ink:#04130C;--good-bg:#123325;--bad:#FF8A7A;--away:#F5B94A;--warn-bg:#3A2D0F;--live:#FF7B6B;--shadow:0 1px 0 rgba(0,0,0,.5);--grain:none}}
+:root[data-theme='dark']{--bg:#0E1512;--surface:#17201C;--ink:#EAF2ED;--muted:#A5B3AB;--line:#2B3832;--accent:#34D399;--accent-ink:#04130C;--good-bg:#123325;--bad:#FF8A7A;--away:#F5B94A;--warn-bg:#3A2D0F;--live:#FF7B6B;--shadow:0 1px 0 rgba(0,0,0,.5);--grain:none}
+body{font-size:17px;line-height:1.5}
+img,svg{max-width:100%}
+.paper{border-radius:14px}
+.head{padding:16px 18px 14px;gap:10px}
+h1{font-size:clamp(26px,6vw,36px)}
+.sec{padding:20px}
+@media (max-width:480px){.sec{padding:16px}}
+.sec h2{font-size:22px}
+.hint{font-size:15px}
+.banner{border-left-color:var(--muted);background:var(--bg);color:var(--muted);font-size:13.5px}
+.tag{text-transform:none;letter-spacing:0;font-size:12.5px;padding:1px 9px;border-radius:999px}
+.chip-b{min-height:46px;font-size:15px}
+.chip-b small,.fx-time,.mono{font-family:var(--f-body);font-variant-numeric:tabular-nums}
+.btn,.btn.small{min-height:44px}
+.day{text-transform:none;letter-spacing:.02em;font-size:14px}
+.mh-top,.bb-lab,.eyebrow{text-transform:none;letter-spacing:.02em}
+.bb-lab{font-size:14px}
+.fx-teams{font-size:16px}
+#bnav span{font-size:12.5px}
+/* the colour key under the match lists */
+.bf-key{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:13.5px;color:var(--muted);margin:0}
+.bf-key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;font-style:normal}
+/* picks: the main facts first, the jargon under "Why this pick?" */
+.steps{margin:8px 0 4px;padding-left:22px;display:grid;gap:8px;font-size:15.5px}
+.pk-lvl{display:inline-block;margin-top:6px;border-radius:999px;padding:3px 12px;font-weight:800;font-size:14px}
+.lv-hi{background:var(--good-bg);color:var(--accent);border:1.5px solid var(--accent)}
+.lv-mid{background:var(--warn-bg);color:var(--ink);border:1.5px solid var(--away)}
+.lv-lo,.lv-no{background:var(--bg);color:var(--muted);border:1.5px solid var(--line)}
+.pk-more{margin-top:6px}
+.pk-more summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--muted);min-height:44px;display:flex;align-items:center}
+.pk{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-areas:'b t' 'b a';align-items:start}
+.pk-b{grid-area:b}.pk-t{grid-area:t}.pk-a{grid-area:a}
+.pk-a button{flex:1;min-width:0}
+.pk-t big{font-size:24px}
+@media (max-width:640px){.pk{grid-template-columns:minmax(0,1fr);grid-template-areas:'b' 't' 'a'}}
+/* day buttons: one swipeable row (not five rows), kept big enough to tap */
+.chips.scroll .chip-b{min-height:44px;font-size:14.5px;padding:8px 14px}
+.grp>summary,.how>summary,.bf-more>summary{font-size:15px;font-weight:700;min-height:44px}
+.bb-t{font-family:var(--f-body);font-variant-numeric:tabular-nums;min-width:68px}
+.bb-t small{display:block;white-space:nowrap;font-size:12px}
+/* Matches filters: sport, search, what to show and the day stay in view; league and narrowing are folded into one "More filters" box */
+.bf{gap:8px}
+.bf-lab{text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink);font-weight:700}
+#bfBadge[hidden]{display:none}   /* the old style forced the badge visible, so it showed a pointless 0 */
+.bf-count{margin-top:-2px}
+/* navigation: a hidden tab must really be hidden (the old display rule beat the hidden attribute), tap targets 44px, visible keyboard focus inside the scrolling tab row */
+#bnav button[hidden]{display:none}
+.mtabs-in button{min-height:44px}
+.mtabs-in button:focus-visible{outline-offset:-3px}
+@media (max-width:360px){   /* very small phones: all four match tabs fit in one row and the bottom labels stay on one line */
+  .mtabs-in button{padding:6px 10px;font-size:13px}
+  #bnav button span{font-size:11px;white-space:nowrap;letter-spacing:-.01em}
+  #bnav button{padding-left:0;padding-right:0}
+}
 </style></head><body>
 <nav id="bnav" aria-label="Main sections">
   <button type="button" data-view="picks" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><span>Picks</span></button>
   <button type="button" data-view="matches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Matches</span></button>
-  <button type="button" data-view="match" id="navMatch" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16"/><circle cx="9" cy="14.5" r="1"/></svg><span>Match</span></button>
+  <button type="button" data-view="match" id="navMatch" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16"/><circle cx="9" cy="14.5" r="1"/></svg><span>This match</span></button>
   <button type="button" data-view="scores"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M6 6a8 8 0 000 12M18 6a8 8 0 010 12"/></svg><span>Scores</span></button>
-  <button type="button" data-view="record"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9M12 19V5M19 19v-7"/></svg><span>Record</span></button>
+  <button type="button" data-view="record"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9M12 19V5M19 19v-7"/></svg><span>My record</span></button>
 </nav>
 
 <div class="wrap">
@@ -559,9 +620,9 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
   <section class="paper sec view" data-v="picks record" id="picks">
     <h2 id="picksH">Picks</h2><span class="seg tabsrc" role="group" aria-label="Choose a view"><button type="button" id="tabPicks" aria-pressed="true">Today's picks</button><button type="button" id="tabTrack" aria-pressed="false">Track record</button></span>
     <div id="pickPane">
-      <details class="how"><summary>How to use these picks</summary><p class="hint">Each bet shows three separate things. <b>Chance</b> is how likely it is to win. <b>Checklist</b> is how many of your guide points agree; it is not a chance. <b>Value</b> is the lowest odds worth taking. A likely bet at low odds is not good value, and a long shot at big odds can be. Next to each bet is the <b>lowest odds worth taking</b>. Open your bookmaker and look at the price. If it pays less than the number shown, skip it. Every pick you see here is saved in the Record before kick-off, so you can check later if the picks really paid.</p></details>
+      <details class="how"><summary>How to use this page</summary><ol class="steps"><li><b>Pick a day</b> with the buttons below.</li><li>Each card is a <b>bet idea</b>. The coloured label shows how likely it is to win, for example "Likely: 62 in 100".</li><li>Open your bookmaker and look at the price. <b>Only bet if it pays the number shown, or more.</b> If it pays less, skip it.</li><li>Tap <b>Price is fine</b> to add the bet to your slip, or <b>Price too low</b> to set it aside.</li></ol><p class="hint">Tap <b>Why this pick?</b> on a card to see the reasons. Every pick is saved in My record before kick-off, so you can check later whether the picks really paid. Betting is risky. 18+ only.</p></details>
       <p class="hint" id="pickNext" aria-live="polite"></p>
-      <div class="chips" id="pickDays" role="group" aria-label="Pick a day"></div>
+      <div class="chips scroll" id="pickDays" role="group" aria-label="Pick a day"></div>
       <div id="slip"></div>
       <div id="picksBody"></div>
     </div>
@@ -631,8 +692,8 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
           <button type="button" data-mode="live" aria-pressed="false">Live now</button>
         </div>
         <div class="chips scroll" id="dayChips" role="group" aria-label="Pick a day"></div>
-        <label class="lgsel"><span>League</span><select id="lgSel" aria-label="Pick a league"></select></label>
-        <details class="bf-more" id="bfMore"><summary><span>Narrow it down <small>(optional)</small></span><b id="bfBadge" hidden></b></summary>
+        <details class="bf-more" id="bfMore"><summary><span>More filters <small>(league, narrow down)</small></span><b id="bfBadge" hidden></b></summary>
+          <label class="lgsel"><span>League</span><select id="lgSel" aria-label="Pick a league"></select></label>
           <div class="bf-lab">Only show games where</div>
           <div class="chips" id="flagChips" role="group" aria-label="Narrow the list"></div>
           <div class="bf-lab">Put the list in order of</div>
@@ -642,7 +703,7 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
           </div>
         </details>
         <div class="bf-count"><span id="bfCount" aria-live="polite"></span><button type="button" class="lnk" id="bfReset" hidden>Show everything</button></div>
-        <p class="bf-key">Under each game: the chance out of 100 that the home team wins, it is a draw, or the away team wins.</p>
+        <p class="bf-key"><span><i style="background:var(--accent)"></i>Home win</span><span><i style="background:var(--muted);opacity:.5"></i>Draw</span><span><i style="background:var(--away)"></i>Away win</span><span>Numbers are chances out of 100.</span></p>
       </div>
       <details class="how" id="abBox"><summary><span>AI news check for several games <small>(optional)</small></span></summary>
         <p class="hint">Tick the games you want from the list above (it follows your day and league choices). The AI then checks them all in one go and gives news and its own chances for each. Your key and model are the same as on a match page.</p>
@@ -655,9 +716,9 @@ body[data-view="bball"] .view:not([data-v~="bball"]){display:none}
       <div id="bList"><div class="loading">Loading matches...</div></div>
     </aside>
     <main class="desk view" data-v="match" id="desk" data-tab="ov" hidden>
-      <div class="mtabs" id="mtabs" role="tablist" aria-label="Parts of this match">
+      <div class="mtabs" id="mtabs">
         <button type="button" class="mback" id="mBack">&lsaquo; Matches</button>
-        <div class="mtabs-in">
+        <div class="mtabs-in" role="tablist" aria-label="Parts of this match">
           <button type="button" role="tab" data-tab="ov" aria-selected="true">Overview</button>
           <button type="button" role="tab" data-tab="news" aria-selected="false">News</button>
           <button type="button" role="tab" data-tab="odds" aria-selected="false">Odds</button>
@@ -1200,7 +1261,7 @@ function renderChips(){
   if (filter !== 'all' && !(filter in counts)) keys.push(filter);
   $('lgSel').innerHTML = '<option value="all">All leagues (' + allN + ')</option>' + keys.map(k => '<option value="' + esc(k) + '">' + esc((DATA.leagues[k] || {}).name || k) + ' (' + (counts[k] || 0) + ')</option>').join('');
   $('lgSel').value = filter;
-  const nAct = BF_FLAGS.filter(fl => (fl[0] === 'over' ? BF.over : BF.flags[fl[0]])).length + (BF.order !== 'time' ? 1 : 0);
+  const nAct = BF_FLAGS.filter(fl => (fl[0] === 'over' ? BF.over : BF.flags[fl[0]])).length + (BF.order !== 'time' ? 1 : 0) + (filter !== 'all' ? 1 : 0);   // the badge also counts a chosen league, because the league box is now inside "More filters"
   $('bfBadge').hidden = !nAct; $('bfBadge').textContent = nAct;
   $('flagChips').innerHTML = BF_FLAGS.map(fl => { const on = fl[0] === 'over' ? BF.over : !!BF.flags[fl[0]]; return '<button type="button" class="chip-b wrapb" data-flag="' + fl[0] + '" aria-pressed="' + on + '">' + (on ? '&#10003; ' : '') + fl[1] + (fl[2] ? '<small>' + fx.filter(f => bfMatch(f, 'flags') && fl[2](f)).length + '</small>' : '') + '</button>'; }).join('');
   $('orderChips').querySelectorAll('[data-order]').forEach(b => b.setAttribute('aria-pressed', String(BF.order === b.dataset.order)));
@@ -2277,6 +2338,11 @@ function computePicks(){
   });
   return out;
 }
+function pkLvl(p){   // one plain label: how likely the bet is, coloured green / amber / grey
+  if (!p.p) return '<span class="pk-lvl lv-no">Chance not known</span>';
+  const k = p.p >= 0.6 ? ['hi', 'Likely'] : p.p >= 0.4 ? ['mid', 'Possible'] : ['lo', 'Long shot'];
+  return '<span class="pk-lvl lv-' + k[0] + '">' + k[1] + ': ' + pc(p.p) + ' in 100</span>';
+}
 function renderPicks(){
   if (!DATA) return;
   PKCACHE = computePicks(); logPicks();
@@ -2300,7 +2366,7 @@ function renderPicks(){
     const f = x.f, H = T(f.home).name, A = T(f.away).name, lg = (DATA.leagues[f.league] || {}).short || f.league;
     const locked = f.koKnown && new Date(f.ko).getTime() <= now;
     return '<div class="pk-m"><div class="pk-h"><div><b>' + esc(H) + ' v ' + esc(A) + '</b><br><span>' + (f.koKnown ? fmtTime.format(new Date(f.ko)) + ' WAT' : 'time not set') + ' &middot; ' + esc(lg) + injTag(f) + (f.wx ? ' &middot; ' + (f.wx.rain >= 1 ? 'rain likely' : f.wx.t >= 31 ? 'hot' : f.wx.gust >= 45 ? 'windy' : '') : '') + '</span></div><button type="button" class="btn small" data-open="' + esc(f.id) + '">Open match</button></div><ul class="pk-l">' +
-      x.picks.map(p => '<li class="pk' + (PKS[p.id] === 'low' ? ' done-low' : '') + '"><div class="pk-b"><b>' + esc(p.label) + '</b><div class="pk-c"><span class="pk-chip" title="How likely the bet is to win, from our numbers"><i>Chance</i>' + (p.p ? (p.p >= 0.6 ? 'Likely' : p.p >= 0.4 ? 'Possible' : 'Long shot') + ' (' + pc(p.p) + '%)' : 'not known') + '</span><span class="pk-chip" title="How many of your guide points agree. This is not a chance."><i>Checklist</i>' + Math.round(p.score) + ' points</span><span class="pk-chip' + (p.target ? ' val' : '') + '" title="A bet is good value only when the bookmaker pays more than our fair price"><i>Value</i>' + (p.target ? 'only at ' + p.target.toFixed(2) + '+' : 'cannot tell') + '</span></div><small class="pk-v">' + (!p.p ? 'Checklist only. We have no chances for this match, so check the price yourself.' : p.rough ? 'Rough chances for this match. Be careful, and ask for a bigger price.' : p.p < 0.4 ? 'Long shot. Worth it only at a big price.' : 'Take it only if your bookmaker pays the price shown.') + '</small><small>' + srcWhy([p.why]) + '</small></div><div class="pk-t">' +
+      x.picks.map(p => '<li class="pk' + (PKS[p.id] === 'low' ? ' done-low' : '') + '"><div class="pk-b"><b>' + esc(p.label) + '</b>' + pkLvl(p) + '<details class="pk-more"><summary>Why this pick?</summary><div class="pk-c"><span class="pk-chip" title="How likely the bet is to win, from our numbers"><i>Chance</i>' + (p.p ? (p.p >= 0.6 ? 'Likely' : p.p >= 0.4 ? 'Possible' : 'Long shot') + ' (' + pc(p.p) + '%)' : 'not known') + '</span><span class="pk-chip" title="How many of your guide points agree. This is not a chance."><i>Checklist</i>' + Math.round(p.score) + ' points</span><span class="pk-chip' + (p.target ? ' val' : '') + '" title="A bet is good value only when the bookmaker pays more than our fair price"><i>Value</i>' + (p.target ? 'only at ' + p.target.toFixed(2) + '+' : 'cannot tell') + '</span></div><small class="pk-v">' + (!p.p ? 'Checklist only. We have no chances for this match, so check the price yourself.' : p.rough ? 'Rough chances for this match. Be careful, and ask for a bigger price.' : p.p < 0.4 ? 'Long shot. Worth it only at a big price.' : 'Take it only if your bookmaker pays the price shown.') + '</small><small>' + srcWhy([p.why]) + '</small></details></div><div class="pk-t">' +
         (p.target ? '<small>Only bet if your bookmaker pays</small><big>' + p.target.toFixed(2) + ' or more</big><small>we think it wins ' + pc(p.p) + ' times in 100</small>' : '<small>No price guide for this match yet</small><big>Check the price yourself</big>') +
         '</div><div class="pk-a"><button type="button" data-pick="' + esc(p.id) + '" data-v="ok" aria-pressed="' + (PKS[p.id] === 'ok') + '"' + (locked ? ' disabled' : '') + '>Price is fine</button><button type="button" data-pick="' + esc(p.id) + '" data-v="low" aria-pressed="' + (PKS[p.id] === 'low') + '"' + (locked ? ' disabled' : '') + '>Price too low</button></div>' +
         (PKS[p.id] === 'ok' && !locked ? '<div class="pk-oddsrow"><label for="od-' + esc(p.id) + '">Odds you got (optional)</label><input class="pk-odds" id="od-' + esc(p.id) + '" inputmode="decimal" autocomplete="off" placeholder="e.g. 1.85" data-oddsfor="' + esc(p.id) + '" value="' + esc((TK.e[p.id] && TK.e[p.id].odds) || '') + '"></div>' : '') +
@@ -2455,9 +2521,9 @@ function tkCheck(all){
 function renderTrack(){
   const all = Object.values(TK.e), now = Date.now();
   const st = tkStats(TKVIEW), settled = all.filter(e => e.res).length;
-  let h = '<p class="hint">This page keeps score. Every pick you saw before kick-off is written down here, with the time. After kick-off it is locked and cannot change. When the game is over, the app checks the final score and marks it Won or Lost. It shows if the picks really paid, with plain numbers. <b>1 unit</b> means you bet the same amount on every pick. If 1 unit is 1,000 naira, then +5 units is +5,000 naira.</p>';
+  let h = '<p class="hint">This page keeps score. Every pick is saved before kick-off, then marked <b>Won</b> or <b>Lost</b> after the game. <b>1 unit</b> is the amount you bet on each pick: if 1 unit is 1,000 naira, +5 units is +5,000 naira.</p>';
   h += '<div class="seg" role="group" aria-label="Which bets to count"><button type="button" data-tview="all" aria-pressed="' + (TKVIEW === 'all') + '">All picks</button><button type="button" data-tview="mine" aria-pressed="' + (TKVIEW === 'mine') + '">Bets I took</button></div>';
-  h += '<p class="hint">' + (TKVIEW === 'all' ? '<b>All picks</b> counts every pick at the lowest price we told you to take. That is the best case, because a bookmaker may pay less.' : '<b>Bets I took</b> counts only the picks where you tapped "Price OK". It uses the odds you typed, or our lowest price if you typed nothing.') + '</p>';
+  h += '<p class="hint">' + (TKVIEW === 'all' ? '<b>All picks</b> counts every pick at the lowest price we told you to take. That is the best case, because a bookmaker may pay less.' : '<b>Bets I took</b> counts only the picks where you tapped "Price is fine". It uses the odds you typed, or our lowest price if you typed nothing.') + '</p>';
   if (!st.n && !st.voids && !st.noPrice){
     h += '<p class="empty">' + (all.length ? 'No finished bets yet. ' + all.length + ' ' + (all.length === 1 ? 'pick is' : 'picks are') + ' waiting for the final score. Come back after the games.' : 'Nothing here yet. Open "Today\'s picks". Every pick you see there is saved here before kick-off.') + '</p>';
   } else {
@@ -2847,12 +2913,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && FX
 /* ---------- screens: one at a time ---------- */
 const WIDE = window.matchMedia('(min-width: 900px)');
 const ALLMODE = /[?&]all=1/.test(location.search);
-let VIEW = 'picks', PREV = 'picks';
+let VIEW = 'picks', PREV = 'picks', MFROM = 'matches';   // MFROM = the screen the match was opened from, so Back returns there
 function setTab(tab){
   const d = $('desk');
   if (tab === 'live' && $('navLive').hidden) tab = 'ov';
   d.dataset.tab = ALLMODE ? 'all' : tab;
-  document.querySelectorAll('#mtabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  document.querySelectorAll('#mtabs [data-tab]').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.tab === tab)); b.setAttribute('tabindex', b.dataset.tab === tab ? '0' : '-1'); });   // only the chosen tab is a tab stop; arrow keys move between tabs
 }
 function syncNav(){
   const v = document.body.dataset.view || VIEW;
@@ -2870,7 +2936,11 @@ function setView(v, keepScroll){
   syncNav();
   if (!keepScroll) window.scrollTo(0, 0);
 }
-function openMatchView(){ setTab('ov'); setView('match'); }
+function openMatchView(){
+  if (VIEW !== 'match') MFROM = (VIEW === 'picks' || VIEW === 'scores' || VIEW === 'record') ? VIEW : 'matches';
+  $('mBack').innerHTML = '&lsaquo; ' + ({picks: 'Picks', scores: 'Scores', record: 'My record'}[MFROM] || 'Matches');
+  setTab('ov'); setView('match');
+}
 function syncLiveTab(){
   const sec = $('liveSec'), on = !sec.hidden && (liveWindowOpen() || (LIVE && LIVE.state && LIVE.state !== 'pre'));
   $('navLive').hidden = !on;
@@ -2878,8 +2948,16 @@ function syncLiveTab(){
 }
 $('bnav').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view); });
 $('mtabs').addEventListener('click', e => {
-  if (e.target.closest('#mBack')){ setView('matches'); return; }
+  if (e.target.closest('#mBack')){ setView(MFROM); return; }
   const b = e.target.closest('[data-tab]'); if (b){ setTab(b.dataset.tab); const r = $('mtabs').getBoundingClientRect(); if (r.top < 0 || window.scrollY > 0 && !WIDE.matches) window.scrollTo(0, 0); }
+});
+$('mtabs').addEventListener('keydown', e => {   // keyboard: Left / Right / Home / End move between the match tabs
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const tabs = Array.from(document.querySelectorAll('#mtabs [role="tab"]')).filter(b => !b.hidden), i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  e.preventDefault();
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  tabs[j].focus(); setTab(tabs[j].dataset.tab);
 });
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) setView(g.dataset.go); });
 $('helpBtn').addEventListener('click', () => setView(VIEW === 'help' ? PREV : 'help'));
@@ -2946,7 +3024,7 @@ async function pollScores(){
     bad++; lastErr = err;
   }));
   SC_BUSY = false;
-  if (!ok){ SC_ERR = 'Could not load live scores on this phone (' + lastErr + '). Tap Refresh to try again. The rest of the page still works.'; renderScores(); return; }
+  if (!ok){ SC_ERR = 'Could not load live scores right now. Check your internet, then tap Refresh now. The rest of the app still works.'; renderScores(); return; }
   SC_ERR = bad ? 'Some leagues did not load (' + bad + ' of ' + (ok + bad) + ').' : '';
   SC_AT = new Date();
   SC_LIST = all.filter(e => e.state === 'in' || fmtDay.format(new Date(e.ko)) === today);
@@ -3036,12 +3114,13 @@ function erf(x){
 }
 const phi = x => 0.5 * (1 + erf(x / Math.SQRT2));
 const bbT = k => (BBD && BBD.teams[k]) || {name: String(k).split(':').slice(1).join(':') || '?', n: 0, w: 0, l: 0, form: []};
+const BB_RANK = k => { const i = ['nba', 'wnba', 'mcb', 'wcb'].indexOf(k); return i < 0 ? 9 : i; };   // NBA first, then WNBA, then college
 function bbAvail(){ return !!(BBD && BBD.games && BBD.games.length); }
 function bbGames(){
   if (!BBD) return [];
   const now = Date.now();
   return BBD.games.filter(g => (BB.lg === 'all' || g.lg === BB.lg) && (BB.day === 'any' || fmtKey.format(new Date(g.ko)) === BB.day))
-    .sort((a, b) => a.ko < b.ko ? -1 : 1);
+    .sort((a, b) => (BB.day !== 'any' && BB_RANK(a.lg) !== BB_RANK(b.lg)) ? BB_RANK(a.lg) - BB_RANK(b.lg) : (a.ko < b.ko ? -1 : 1));
 }
 function bbCard(g){
   const H = bbT(g.home), A = bbT(g.away), p = g.pred, d = new Date(g.ko), lg = BBD.leagues[g.lg] || {};
@@ -3106,6 +3185,10 @@ async function bbLoad(){
     const r = await fetch('data/basketball.json?t=' + Date.now(), {cache: 'no-store'});
     if (!r.ok) throw new Error(r.status === 404 ? 'Basketball is not loaded yet. It appears after the next "Daily update" run on GitHub.' : 'status ' + r.status);
     BBD = await r.json(); BB_ERR = '';
+    if (!BB.set){   // first load: open on today's games, so the NBA is not buried under old results
+      BB.set = true; const td = fmtKey.format(new Date());
+      if (BBD.games.some(g => fmtKey.format(new Date(g.ko)) === td)) BB.day = td;
+    }
   } catch (e) { if (!BBD) BB_ERR = String(e.message || e).replace(/^Error: /, ''); }
   bbRender();
 }
