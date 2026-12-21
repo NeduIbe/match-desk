@@ -791,6 +791,37 @@ ESPN_NPFL = 'nga.1'
 ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer/%s/scoreboard'
 ESPN_SIZE = [None]   # chunk size (days) that ESPN accepted last time: 0 = whole range, 30, 14, 7, 1
 ESPN_SIZES = [0, 30, 14, 7, 1]
+ESPN_MONTHS = [None]   # None = not tried yet, True = ESPN answered a whole-month request, False = it refused the first one, so stop asking this run
+
+
+def _months(a0, a1):
+    """The months (as 'YYYYMM') that cover two dates."""
+    out, y, m = [], a0.year, a0.month
+    while (y, m) <= (a1.year, a1.month):
+        out.append('%04d%02d' % (y, m))
+        m += 1
+        if m > 12:
+            y, m = y + 1, 1
+    return out
+
+
+def espn_month_board(slug, d0, d1):
+    """ESPN scoreboard events between two dates (YYYYMMDD), read one whole month at a time.
+    WHY: since mid-September 2026 ESPN refuses date ranges (dates=20261215-20261222 gives HTTP 400 'Failed to get events endpoint')
+    for every sport. A single day (dates=20261219) and a whole month (dates=202612) still work. A month is 1-2 requests instead of
+    one per day. limit=500 because without it ESPN cuts a month off at 100 events. Events outside d0..d1 (one day of slack either side
+    for time zones) are dropped."""
+    base = ESPN_BASE % slug
+    a0, a1 = datetime.strptime(d0, '%Y%m%d'), datetime.strptime(d1, '%Y%m%d')
+    lo, hi = (a0 - timedelta(days=1)).strftime('%Y-%m-%d'), (a1 + timedelta(days=1)).strftime('%Y-%m-%d')
+    events, seen = [], set()
+    for mo in _months(a0, a1):
+        j = json.loads(fetch(base + '?' + urlencode({'dates': mo, 'limit': 500}), tries=2, timeout=30))
+        for ev in j.get('events', []):
+            if lo <= str(ev.get('date') or '')[:10] <= hi and ev.get('id') not in seen:
+                seen.add(ev.get('id'))
+                events.append(ev)
+    return {'events': events}
 
 
 def espn_board(slug, d0, d1):
@@ -799,6 +830,16 @@ def espn_board(slug, d0, d1):
     base = ESPN_BASE % slug
     a0 = datetime.strptime(d0, '%Y%m%d')
     span = (datetime.strptime(d1, '%Y%m%d') - a0).days
+    if ESPN_MONTHS[0] is not False:   # first choice: whole months (see espn_month_board). The old range forms below are now refused by ESPN.
+        try:
+            j = espn_month_board(slug, d0, d1)
+            ESPN_MONTHS[0] = True
+            return j
+        except Exception as e:
+            if '404' in str(e):
+                raise             # this competition does not exist on ESPN
+            if ESPN_MONTHS[0] is None:
+                ESPN_MONTHS[0] = False    # refused the very first time: do not waste requests on months for the rest of this run
     order = list(ESPN_SIZES)
     if ESPN_SIZE[0] in order:
         order.remove(ESPN_SIZE[0]); order.insert(0, ESPN_SIZE[0])
@@ -1001,24 +1042,36 @@ ELO_ALIASES = {
 ELO_ALIASES_N = {norm(k): v for k, v in ELO_ALIASES.items()}
 
 
+def _elo_parse(txt):
+    """Turns ClubElo CSV text (columns Rank, Club, Country, Level, Elo, From, To) into {club: [elo, country, level]}."""
+    rows = list(csv.DictReader(io.StringIO(txt)))
+    clubs = {}
+    for r in rows:
+        nm = (r.get('Club') or '').strip()
+        try:
+            clubs[nm] = [round(float(r.get('Elo')), 1), (r.get('Country') or '').strip(), int(float(r.get('Level') or 0))]
+        except (TypeError, ValueError):
+            continue
+    if len(clubs) < 100:
+        raise RuntimeError('only %d clubs in the file' % len(clubs))
+    return clubs, rows
+
+
 def clubelo_load():
-    """Reads today's ClubElo ratings (every European club on one scale). Falls back to the last saved copy."""
+    """Reads ClubElo ratings (every European club on one scale). It tries three sources in this order:
+    1. today's live download from api.clubelo.com (one quick try per address, about 25 seconds in all if the server is dead)
+    2. the copy saved by the last good run (data/elo.json, written automatically)
+    3. a copy saved BY HAND (data/clubelo.csv, same columns as ClubElo's old download). Only useful if you get such a file from
+       somewhere else. NOTE (Dec 2026): api.clubelo.com has been offline since about October 2026 (errors, then timeouts; reported by
+       other developers as moved behind a login), so steps 1 and 2 cannot work right now and the status shows 'unavailable'.
+       The app still runs. Europe and cup games just get no chances from this source."""
     cpath = os.path.join(DATA_DIR, 'elo.json')
+    spath = os.path.join(DATA_DIR, 'clubelo.csv')
     day = NOW.strftime('%Y-%m-%d')
     err = None
     for u in ELO_URLS:
         try:
-            txt = fetch(u % day).decode('utf-8', 'replace')
-            rows = list(csv.DictReader(io.StringIO(txt)))
-            clubs = {}
-            for r in rows:
-                nm = (r.get('Club') or '').strip()
-                try:
-                    clubs[nm] = [round(float(r.get('Elo')), 1), (r.get('Country') or '').strip(), int(float(r.get('Level') or 0))]
-                except (TypeError, ValueError):
-                    continue
-            if len(clubs) < 100:
-                raise RuntimeError('only %d clubs in the file' % len(clubs))
+            clubs, _rows = _elo_parse(fetch(u % day, tries=1, timeout=12).decode('utf-8', 'replace'))
             os.makedirs(DATA_DIR, exist_ok=True)
             with open(cpath, 'w') as fh:
                 json.dump({'asOf': day, 'clubs': clubs}, fh, separators=(',', ':'))
@@ -1029,6 +1082,14 @@ def clubelo_load():
         with open(cpath) as fh:
             j = json.load(fh)
         return j.get('clubs', {}), j.get('asOf', '?'), True
+    if os.path.exists(spath):
+        try:
+            with open(spath, encoding='utf-8-sig', errors='replace') as fh:
+                clubs, rows = _elo_parse(fh.read())
+            asof = (rows[0].get('From') or '').strip() if rows else ''
+            return clubs, asof or datetime.fromtimestamp(os.path.getmtime(spath)).strftime('%Y-%m-%d'), True
+        except Exception as e:
+            err = '%s; the hand-saved data/clubelo.csv could not be read: %s' % (err, e)
     raise RuntimeError('could not read ClubElo (%s)' % err)
 
 
@@ -1968,16 +2029,20 @@ def arch_slugs():
     return out
 
 
-def arch_range(slug, d0, d1):
-    """Finished games between two dates, read 7 days at a time so nothing is cut off. Returns (games, requests made)."""
+def arch_range(slug, d0, d1, done=None):
+    """Finished games from the whole months that cover two dates (YYYYMMDD). Returns (games, requests made).
+    ESPN stopped accepting date ranges in Sept 2026 (HTTP 400), which left every competition unreadable here, but it still answers
+    one whole month (dates=YYYYMM). limit=500 because ESPN otherwise cuts a month off at 100 events.
+    done = months already read for this competition in this run, so the same month is not asked for twice."""
     base = ESPN_BASE % slug
-    a0 = datetime.strptime(d0, '%Y%m%d')
-    span = (datetime.strptime(d1, '%Y%m%d') - a0).days
-    games, k, reqs = [], 0, 0
-    while k <= span:
-        c0 = a0 + timedelta(days=k)
-        c1 = a0 + timedelta(days=min(span, k + 6))
-        j = json.loads(fetch(base + '?' + urlencode({'dates': '%s-%s' % (c0.strftime('%Y%m%d'), c1.strftime('%Y%m%d'))}), tries=2, timeout=30))
+    a0, a1 = datetime.strptime(d0, '%Y%m%d'), datetime.strptime(d1, '%Y%m%d')
+    games, reqs = [], 0
+    for mo in _months(a0, a1):
+        if done is not None:
+            if mo in done:
+                continue
+            done.add(mo)
+        j = json.loads(fetch(base + '?' + urlencode({'dates': mo, 'limit': 500}), tries=2, timeout=30))
         reqs += 1
         for ev in j.get('events', []):
             comp = (ev.get('competitions') or [{}])[0]
@@ -2001,7 +2066,6 @@ def arch_range(slug, d0, d1):
             th, ta = home.get('team') or {}, away.get('team') or {}
             games.append([str(ev['id']), ko.strftime('%Y-%m-%d'), th.get('displayName') or th.get('name') or '?', ta.get('displayName') or ta.get('name') or '?',
                           hg, ag, first_half(home), first_half(away)])
-        k += 7
     return games, reqs
 
 
@@ -2019,12 +2083,13 @@ def archive_update():
     reqs, errs, added = 0, 0, 0
     for code, slug in arch_slugs().items():
         try:
-            gs, r1 = arch_range(slug, (NOW - timedelta(days=4)).strftime('%Y%m%d'), today)       # newest games again (late corrections)
+            done = set()    # months already read for this competition in this run
+            gs, r1 = arch_range(slug, (NOW - timedelta(days=4)).strftime('%Y%m%d'), today, done)       # newest games again (late corrections)
             reqs += r1
             frm = arch['from'].get(slug, today)
             if frm > target and reqs < ARCH_MAX_REQUESTS:
                 start = max(datetime.strptime(target, '%Y%m%d'), datetime.strptime(frm, '%Y%m%d') - timedelta(days=ARCH_STEP_DAYS))
-                g2, r2 = arch_range(slug, start.strftime('%Y%m%d'), frm)
+                g2, r2 = arch_range(slug, start.strftime('%Y%m%d'), frm, done)
                 reqs += r2
                 gs += g2
                 arch['from'][slug] = start.strftime('%Y%m%d')
@@ -2484,7 +2549,7 @@ def main():
         if miss_:
             STATUS['club strength ratings (ClubElo)'] += '. No rating found for: ' + ', '.join(miss_[:12]) + (' and %d more' % (len(miss_) - 12) if len(miss_) > 12 else '')
     except Exception as e:
-        STATUS['club strength ratings (ClubElo)'] = 'FAILED: %s (Europe and cup games stay without chances)' % e
+        STATUS['club strength ratings (ClubElo)'] = 'unavailable: ClubElo free download is offline (%s). This is not an app fault. Europe and cup games stay without chances from this source' % e
     if not fixtures and not teams:
         log('Nothing could be fetched. The old data file is left untouched.')
         for k_, v in STATUS.items():

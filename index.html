@@ -589,6 +589,25 @@ h1{font-size:clamp(26px,6vw,36px)}
   #bnav button span{font-size:11px;white-space:nowrap;letter-spacing:-.01em}
   #bnav button{padding-left:0;padding-right:0}
 }
+/* AI answers: readable text, lists, tables and rules (see aiFormat) */
+.aiout p,.aiout li{font-size:15.5px;line-height:1.55}
+.aiout h4{margin:14px 0 2px;font-size:16px}
+.aiout ul,.aiout ol{margin:0;padding-left:22px;display:grid;gap:6px}
+.aiout li>ul,.aiout li>ol{margin-top:6px}
+.aiout hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.aiout code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:.92em}
+.aiout a{color:var(--accent);font-weight:600;overflow-wrap:anywhere}
+.aiq{border-left:3px solid var(--line);padding-left:10px;color:var(--muted)}
+.aitw{overflow-x:auto}
+.aitx{border-collapse:collapse;width:100%;font-size:14px}
+.aitx th,.aitx td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.aitx th{background:var(--bg)}
+/* the comparison table (our model / bookmakers / AI) must fit any screen instead of pushing the page sideways */
+.aitbl{width:100%;max-width:100%;table-layout:fixed;font-size:14px}
+.aitbl th,.aitbl td{padding:6px 4px;overflow-wrap:anywhere}
+.aitbl thead th{font-size:12.5px}
+.aitbl tbody th{width:34%;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+@media (max-width:360px){.aitbl{font-size:13px}.aitbl thead th{font-size:11px}}
 </style></head><body>
 <nav id="bnav" aria-label="Main sections">
   <button type="button" data-view="picks" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><span>Picks</span></button>
@@ -1999,17 +2018,49 @@ async function aiAnalyse(fx, c, signal, onWait){
 }
 
 /* ----- showing a result ----- */
-function aiFormat(t){
-  const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-  let out = '', open = false;
-  String(t).split(/\r?\n/).forEach(raw => {
-    const l = raw.trim(), li = l.match(/^[-*•]\s+(.*)$/), hd = l.match(/^#{1,4}\s+(.*)$/);
-    if (li){ if (!open){ out += '<ul>'; open = true; } out += '<li>' + inl(li[1]) + '</li>'; return; }
-    if (open){ out += '</ul>'; open = false; }
-    if (!l) return;
-    out += hd ? '<h4>' + inl(hd[1]) + '</h4>' : /^\*\*[^*]+\*\*:?$/.test(l) ? '<h4>' + inl(l.replace(/:$/, '')) + '</h4>' : '<p>' + inl(l) + '</p>';
-  });
-  return out + (open ? '</ul>' : '');
+function aiFormat(t){   // turns the AI's markdown-style text into clean HTML: headings, lists (also nested and numbered), tables, bold, italics, links, quotes, rules
+  const link = (m, a, u) => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + a + '</a>';
+  const inl = s => esc(s)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, link)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?![*\w])/g, '$1<i>$2</i>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+  const lines = String(t).replace(/\r/g, '').replace(/\s*\[(?:cite[^\]]*|\d+(?:\s*,\s*\d+)*)\]/gi, '').split('\n');   // citation marks such as [1] or [cite: 2] are dropped
+  let out = '', i = 0;
+  const stack = [];
+  const closeAll = () => { while (stack.length) out += '</li></' + stack.pop().tag + '>'; };
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  while (i < lines.length){
+    const raw = lines[i], l = raw.trim();
+    const li = raw.match(/^(\s*)([-*•]|\d+[.)])\s+(.*)$/);
+    if (li){   // a list item; more indent = a list inside the list
+      const ind = li[1].replace(/\t/g, '  ').length, tag = /^\d/.test(li[2]) ? 'ol' : 'ul';
+      while (stack.length && ind < stack[stack.length - 1].ind) out += '</li></' + stack.pop().tag + '>';
+      const top = stack[stack.length - 1];
+      if (!top || ind > top.ind){ out += '<' + tag + '>'; stack.push({tag: tag, ind: ind}); } else out += '</li>';
+      out += '<li>' + inl(li[3]);
+      i++; continue;
+    }
+    closeAll();
+    if (!l){ i++; continue; }
+    if (/^\|.*\|$/.test(l)){   // a table: the first row is the header when the second row is the dashes line
+      const rows = [];
+      while (i < lines.length && /^\|.*\|$/.test(lines[i].trim())){ rows.push(lines[i].trim()); i++; }
+      const head = rows.length > 1 && /^[\s|:-]+$/.test(rows[1]);
+      const body = rows.filter((r, k) => !(head && k === 1));
+      out += '<div class="aitw"><table class="aitx">' + body.map((r, k) => '<tr>' + cells(r).map(c => (head && k === 0 ? '<th>' : '<td>') + inl(c) + (head && k === 0 ? '</th>' : '</td>')).join('') + '</tr>').join('') + '</table></div>';
+      continue;
+    }
+    i++;
+    if (/^([-*_])\1{2,}$/.test(l.replace(/\s/g, ''))){ out += '<hr>'; continue; }
+    const q = l.match(/^>\s?(.*)$/), hd = l.match(/^#{1,6}\s+(.*)$/);
+    out += q ? '<p class="aiq">' + inl(q[1]) + '</p>'
+      : hd ? '<h4>' + inl(hd[1]) + '</h4>'
+      : /^\*\*[^*]+\*\*:?$/.test(l) || /^[^.!?]{3,70}:$/.test(l) ? '<h4>' + inl(l.replace(/:$/, '')) + '</h4>'
+      : '<p>' + inl(l) + '</p>';
+  }
+  closeAll();
+  return out;
 }
 function aiTable(fx, r){
   const H = T(fx.home).name, A = T(fx.away).name, P = v => v == null ? '-' : pc(v) + '%', e = r.est && !r.est.bad ? r.est : null;
