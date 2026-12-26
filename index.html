@@ -1654,6 +1654,7 @@ function matchTips(R){
     tips.push('Our chances for this game come only from club strength ratings (' + FX.model.elo[0] + ' v ' + FX.model.elo[1] + '), so treat them as rough. ' + (cup ? 'In cup games big clubs often rest their best players, so check the lineups before you bet.' : 'Many European knockout ties are played over two legs (one home game, one away game). After the first leg, teams may play differently, so check the first result and the lineups.'));
   }
   if (S.contAhead) tips.push('The favourite has a big European game within 4 days, so it may rest some players.');
+  else crowdedTips(FX, H, A).forEach(t => tips.push(t));
   if (S.natDuty) tips.push('Some main players were away with their national teams. They may be tired.');
   if (S.midweek) tips.push('A team played or travelled in midweek. Tired legs can show late in the game.');
   const pk = (typeof PKCACHE !== 'undefined' && PKCACHE) ? PKCACHE.find(x => x.f.id === FX.id) : null;
@@ -2190,7 +2191,7 @@ $('abNone').addEventListener('click', () => { AIBSEL = {}; aiBatchList(); });
 aiCfgAll();
 
 /* ---------- usual teams: who normally starts, and what a missing player costs ---------- */
-let SQ = null, SUGS = [];
+let SQ = null, SUGS = [], ROT = null;   // ROT = the measured rotation table (data/rotation.json)
 const accent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 function roleOf(pos){
   const p = String(pos || '').toUpperCase();
@@ -2345,6 +2346,9 @@ function renderAdvice(){
 function loadSquads(){
   return fetch('data/squads.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(d => { SQ = d && d.teams ? d : null; if (FX && S){ renderNewsInfo(); } }).catch(() => { SQ = null; });
 }
+function loadRotation(){
+  return fetch('data/rotation.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(d => { ROT = d && d.rows ? d : null; }).catch(() => { ROT = null; });
+}
 $('newsSug').addEventListener('click', e => {
   const b = e.target.closest('[data-sg]'); if (!b) return;
   const x = SUGS[parseInt(b.dataset.sg, 10)]; if (!x) return;
@@ -2388,6 +2392,36 @@ function computePicks(){
     out.push({f, picks: hits.map(h => { const row = map[PICKMAP[h.key]], p = row ? row.p : null; return {id: f.id + '|' + h.key, label: h.label, score: h.score, why: h.reasons[0], p, rough: !!(st.m && (st.m.conf === 'thin' || st.m.basis === 'elo' || st.m.basis === 'archive')), push: row && row.push ? row.push : 0, target: (p && p > 0.02 && 1.05 * (1 - (row.push || 0)) / p < 60) ? 1.05 * (1 - (row.push || 0)) / p : null}; })});
   });
   return out;
+}
+/* Busy week: a club with a game in ANOTHER competition within 3 days often rests regular players (a cup game before a league game, say).
+   This is a heads-up only. No number changes: even a measured rotation figure is shown as information and is not fed into the chances. */
+/* What we have MEASURED about rotation (data/rotation.json, written by the update). A number is quoted only when the update found a
+   clear difference in a big enough group of games. Otherwise we say how many games are measured so far and that it is not enough. */
+function rotLine(fx, key){
+  if (!ROT || !ROT.rows) return '';
+  const grp = fx.league === key.split(':')[0] ? 'league' : (['CL', 'UEL', 'UECL'].indexOf(fx.league) >= 0 ? 'europe' : 'cup');
+  const tier = (ROT.euro || []).indexOf(key) >= 0 ? 'euro' : 'other';
+  const r = ROT.rows.find(x => x.g === grp && x.tier === tier && x.busy === (grp === 'league' ? true : null));
+  if (!r) return '';
+  const who = tier === 'euro' ? 'clubs that play in Europe' : 'other clubs';
+  if (r.clear){
+    const sg = v => (v > 0 ? '+' : '') + v.toFixed(1);
+    return ' Measured: in ' + r.n + ' similar games, ' + who + ' started ' + Math.abs(r.diff).toFixed(1) + (r.diff > 0 ? ' fewer' : ' more') + ' core players than in a quiet league week (range ' + sg(r.lo) + ' to ' + sg(r.hi) + '). A core player started at least 7 of the last 10 games.';
+  }
+  return ' We have measured ' + r.n + ' similar games so far, which is not enough to say how much ' + who + ' rotate here.';
+}
+function crowdedTips(fx, H, A){
+  const out = [], meas = [], t0 = Date.parse(fx.ko), day = 864e5;
+  [[fx.home, H.name], [fx.away, A.name]].forEach(p => {
+    let best = null;
+    DATA.fixtures.forEach(g => {
+      if (g.id === fx.id || g.league === fx.league || (g.home !== p[0] && g.away !== p[0])) return;
+      const dd = (Date.parse(g.ko) - t0) / day;
+      if (Math.abs(dd) <= 3.5 && (!best || Math.abs(dd) < Math.abs(best.dd))) best = {dd: dd, lg: (DATA.leagues[g.league] || {}).name || g.league};
+    });
+    if (best){ const n = Math.max(1, Math.round(Math.abs(best.dd))); out.push(p[1] + ' also play in the ' + best.lg + ' ' + n + ' day' + (n > 1 ? 's' : '') + (best.dd > 0 ? ' later' : ' earlier') + '.'); const ml = rotLine(fx, p[0]); if (ml && meas.indexOf(ml) < 0) meas.push(ml); }
+  });
+  return out.length ? ['Busy week: ' + out.join(' ') + ' Clubs often rest regular players when games come this close, so check the lineup about an hour before kick-off.' + meas.join('') + ' Our numbers do not include this.'] : [];
 }
 function pkLvl(p){   // one plain label: how likely the bet is, coloured green / amber / grey
   if (!p.p) return '<span class="pk-lvl lv-no">Chance not known</span>';
@@ -3130,7 +3164,7 @@ function renderMeta(d){
   $('sources').innerHTML = [
     '<li><b>Past results, corners, cards, referees and odds:</b> football-data.co.uk (free). Updated several times a day. Their odds file is uploaded once a week, so some matches have no odds.</li>',
     '<li><b>Leagues with no free stats file (MLS, Brazil, Saudi and others):</b> the app saves finished games from ESPN as it goes, up to a season, and works out chances from the goals in them. Goals only: no corners or cards.</li>',
-    '<li><b>Champions League, Europa League and cup games:</b> chances come from free club strength ratings (ClubElo), which compare clubs from different leagues. They are rough, because they do not know about injuries or lineups.</li>',
+    '<li><b>Champions League, Europa League and cup games:</b> chances come from club strength ratings that this app works out itself from finished games (the free ClubElo ratings went offline in late 2026). They compare clubs from different leagues, but they are our own estimate, so they are rough and get better as more games are saved. They do not know about injuries or lineups.</li>',
     '<li><b>Match list and live lineups:</b> ESPN. This is an unofficial feed and can change without notice.</li>',
     '<li><b>Update status:</b> ' + Object.keys(d.status || {}).map(k => esc(k + ': ' + d.status[k])).join('. ') + '</li>',
     '<li><b>Weather:</b> forecast for the stadium city from Open-Meteo (free). Checked at each update and again when you open a match. Forecasts can be wrong.</li>','<li><b>Injury lists:</b> ESPN, up to 2 days before the match. Lineups come about 1 hour before kick-off.</li>','<li><b>Not here:</b> player stats and Nigerian bookmaker odds. Type your own odds in the Odds checker.</li>'].join('');
@@ -3420,7 +3454,7 @@ fetch('data/fixtures.json', {cache:'no-store'}).then(r => { if (!r.ok) throw new
   selectFixture(first.id, false);
   renderPicks();
   loadResults(true);
-  loadSquads();
+  loadSquads(); loadRotation();
   startScores();
   setView(ALLMODE ? 'all' : (VIEW || 'picks'), true); setTab('ov');
 }).catch(err => {

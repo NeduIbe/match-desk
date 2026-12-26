@@ -1,5 +1,73 @@
 # NEXT STEPS (pinned Dec 2026)
 
+## PROGRESS (updated when the ratings were started)
+Done:
+- Our own club ratings are built and tested (`rating_games`, `rating_run` and `add_own_rating_models` in update.py, tests in
+  tests/test_ratings.py). The status line is "club strength ratings (our own)". The table is written to data/ratings.dat.
+- Ratings cover any future game: a fixture is rated by looking up its two clubs. They improve as the saved results grow.
+- Club-name fixes: 10 ESPN spellings added to ALIASES, and a game no longer loses a matched club's stats just because the
+  other club failed to match. This should give normal chances to about 12 league games that had none.
+
+Still to do:
+- Look at the first real run (checklist below). Open data/ratings.dat and check the ratings look sensible: the big clubs
+  should be near the top of their leagues. The starting points in RATING_START are assumptions and may need adjusting.
+- A clearly labelled cautious "big favourite" rule for a known club against an unknown small club (about 28 French Cup
+  games). Not built. Our ratings give nothing for clubs with fewer than 4 games.
+- Referees (see the next section).
+- Test how good the cross-league ratings are once UEFA games have been played (early 2027).
+
+## ROTATION MEASUREMENT: built, waiting for data (Dec 2026)
+Built: `rotation_update`, `rotation_measure` and `rotation_run` in update.py, tests in tests/test_rotation.py, the app reads
+data/rotation.json and quotes it in the "Busy week" note. It only states a number when a group has 30+ games and the 95% range
+excludes zero. On made-up data it finds a real effect (2 swapped core players shows +1.5, 4 shows +3.5) and reports nothing when
+there is none.
+Findings from the REAL league lineups (1,386 games, Jan to Dec 2026), before any cup lineups exist:
+- A loose "regular" (the 11 most frequent starters) flags 91% of games as rotated, so it measures nothing. We use core players
+  (started 7 of the last 10).
+- Even then 59% of league games miss 2 or more core players for ordinary reasons. Short rest (2-3 days) moved it only from
+  2.00 to 2.12 on 90 games: too small to see. Real cup rotation, if it exists, needs the cup lineups.
+- The app's own back-test (squads.json meta) found that adjusting the chances for missing regular starters did NOT help on
+  231 unseen games (useAtt and useDef are false), so the adjustment is shown but neutral. Rotation may behave the same way.
+Still to do: after a few weeks of runs check the status line "rotation (cup and European lineups)" and data/rotation.json. If a
+row is clear, run a back-test before letting it move any chances. Cup lineups come from the saved results, 120 per run at most.
+
+## INJURIES AND LINEUPS: what exists and what is missing (checked Dec 2026)
+What already exists: the app measures each team's results WITH and WITHOUT its regular starters (from ESPN lineups of the
+last 20 games), and moves the chances when a regular is out (ESPN injury list, or missing from a published lineup). When two
+or more regulars are out it uses the pattern from all teams in that situation, so a heavily rotated lineup is covered.
+The lineup effect only appears about an hour before kick-off, when ESPN publishes the lineup.
+
+The gap is COVERAGE: only the 5 big leagues have these profiles (95 teams: E0, SP1, I1, D1, F1). In the Dec 2026 list only 49 of
+302 games had profiles for both teams. Everything else (other leagues, most cups, non-European games) gets injury names
+shown but no effect on the numbers.
+Options, each costing requests (we keep requests low because of Netlify and ESPN limits):
+1. Add more leagues to the lineup profiles (Championship, Eredivisie, Portugal, Belgium, Turkey, Scotland and so on). Needs one
+   ESPN lineup page per past game, so the first fill is hundreds of requests per league (it fills over several runs, capped
+   per run by SQ_MAX_NEW). First check that ESPN gives lineups for those leagues at all.
+2. Measure rotation: how often big clubs change their XI in cup games and in games before or after a cup game. Needs lineups of
+   cup games, which are not saved today. This would turn the new "Busy week" heads-up into a real number.
+3. Weight players by importance (goals, assists, minutes) when one star is missing. The profiles already hold goals and shots
+   per player, so this is possible for the 5 big leagues first.
+Until then the AI analysis button on each game is the way to weigh injuries and rotation news for any league.
+
+## DONE: referees, club names, busy weeks
+- Referee lookup built (reads ESPN's match page that the update already downloads; matches to football-data card records; only
+  the cards chances move). NOT YET SEEN WORKING ON LIVE DATA: after the first run check the status line "referees (ESPN)".
+  If it says none named, ESPN may not name referees in advance for these leagues, and the next idea is to read it again nearer
+  kick-off, in the browser.
+- Club-name matching: stronger matcher for ESPN fixtures, a status line listing unmatched clubs, and data/aliases.json for
+  fixes without code changes.
+- "Busy week" heads-up on the match page (warning only, no number changes).
+
+## REFEREES (found Dec 2026) - the original finding
+- Referee card records ARE worked out (per referee: games and average cards, from football-data results), but 0 of 302
+  upcoming games had a referee attached, so the cards prediction never used one. football-data's fixtures list does not
+  name the referee, and ESPN fixtures carry none.
+- Idea: read the referee name from the ESPN match page the app already opens in the browser for lineups, match it to the
+  records, then show the record and adjust the cards chance. NOT VERIFIED: we have not checked that ESPN names the referee
+  for these games, or how early before kick-off. It also needs a new data file of referee records (data/referees.json) and
+  name matching (football-data writes "M Oliver", ESPN "Michael Oliver"). Only the 18 leagues with football-data have records.
+
 This file is a note to ourselves. It records the work we paused so it can be picked up later, even in a new chat.
 Tell Claude: "Read NEXT-STEPS.md in the match-desk folder and continue."
 
