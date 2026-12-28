@@ -618,6 +618,86 @@ details > summary{min-height:44px;display:flex;align-items:center}
   input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea{font-size:16px !important}   /* iPhone zooms the page when a box with smaller text is tapped */
 }
 button, summary, select, label, a, [role='tab'], .chip-b{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+/* ===== PITCH THEME (Dec 2026): a bolder, friendlier look. It is loaded last, so it overrides the SIMPLE LOOK above.
+   Delete everything from here to the closing style tag to go back to the plain look. The pitch-green header, the Today tiles, team
+   badges, ticket header and soft motion all live in this block. ===== */
+:root{--bg:#EBF2EE;--surface:#FFFFFF;--ink:#0E1A13;--muted:#485A50;--line:#D1DED6;--accent:#0C8A49;--accent-ink:#FFFFFF;--good-bg:#DFF4E7;--brand:#08442B;--brand2:#0C8A49;--gold:#F6B300;--away:#B96E00;--warn-bg:#FFF3CF;--bad:#C62F2F;--live:#E0352B;--shadow:0 1px 2px rgba(8,40,25,.08),0 12px 26px -16px rgba(8,40,25,.45);--r:16px}
+@media (prefers-color-scheme: dark){:root:not([data-theme='light']){--bg:#08110C;--surface:#111D16;--ink:#E9F3EC;--muted:#9DB0A4;--line:#22332A;--accent:#2FD27A;--accent-ink:#04140B;--good-bg:#12301F;--brand:#0B3A26;--brand2:#127A4A;--gold:#FFC93C;--away:#F0B24A;--warn-bg:#3A2D0F;--bad:#FF8A7A;--live:#FF6A5C;--shadow:0 1px 0 rgba(0,0,0,.5)}}
+:root[data-theme='dark']{--bg:#08110C;--surface:#111D16;--ink:#E9F3EC;--muted:#9DB0A4;--line:#22332A;--accent:#2FD27A;--accent-ink:#04140B;--good-bg:#12301F;--brand:#0B3A26;--brand2:#127A4A;--gold:#FFC93C;--away:#F0B24A;--warn-bg:#3A2D0F;--bad:#FF8A7A;--live:#FF6A5C;--shadow:0 1px 0 rgba(0,0,0,.5)}
+body{background-color:var(--bg);background-image:radial-gradient(1100px 360px at 50% -140px, rgba(12,138,73,.16), transparent 70%);background-repeat:no-repeat}
+/* header: a pitch-green banner */
+header.head{background:linear-gradient(135deg,var(--brand) 0%,var(--brand2) 100%);color:#fff;border:0;border-radius:var(--r);padding:16px 16px 14px;gap:10px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+header.head::after{content:'';position:absolute;right:-46px;top:-64px;width:190px;height:190px;border-radius:50%;border:26px solid rgba(255,255,255,.07);pointer-events:none}
+header.head h1{color:#fff;display:flex;align-items:center;gap:10px;flex:1;min-width:0;font-size:clamp(24px,6vw,34px)}
+.logo{width:1.05em;height:1.05em;flex:none}
+.head-row{position:relative;z-index:1}
+.head .ibtn{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4);color:#fff}
+.head .stamp{color:rgba(255,255,255,.88)}
+.head .stamp b{color:#fff}
+.head .banner{background:rgba(255,255,255,.14);color:#fff;border-left-color:var(--gold);border-radius:0 8px 8px 0}
+.head .banner.bad{border-left-color:#FFB4A8}
+.head .banner .lnk{color:#fff}
+/* Today at a glance: four big buttons */
+.glance-sec{margin:12px 0 0}
+.glance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.gl{display:grid;gap:3px;justify-items:center;align-content:center;min-height:68px;padding:8px 4px;border:0;border-radius:14px;background:var(--surface);box-shadow:var(--shadow);cursor:pointer;color:var(--ink);transition:transform .12s}
+.gl:active{transform:scale(.96)}
+.gl:disabled{opacity:.55;cursor:default}
+.gl b{font-family:var(--f-display);font-weight:800;font-size:24px;line-height:1;color:var(--accent)}
+.gl span{font-size:12px;font-weight:800;color:var(--muted)}
+.gl.live b{color:var(--live)}
+.gl.live.on b::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--live);margin-right:6px;vertical-align:middle;animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(224,53,43,.55)}100%{box-shadow:0 0 0 9px rgba(224,53,43,0)}}
+/* cards, buttons, chips */
+.paper{border-radius:var(--r);border-color:transparent}
+.sec h2::before{content:'';display:inline-block;flex:none;align-self:center;width:5px;height:1em;border-radius:3px;background:linear-gradient(var(--accent),var(--gold));margin-right:9px}
+.chip-b{background:var(--surface)}
+.chip-b[aria-pressed='true']{background:linear-gradient(135deg,var(--brand),var(--brand2));border-color:transparent;color:#fff;box-shadow:0 5px 12px -5px rgba(12,138,73,.7)}
+.btn{border-radius:12px;box-shadow:none;background:var(--surface)}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:linear-gradient(135deg,var(--brand),var(--brand2));border-color:transparent;color:#fff;box-shadow:0 8px 16px -10px rgba(12,138,73,.9)}
+.seg{border-radius:12px;background:var(--surface)}
+.seg button{background:transparent}
+.seg button[aria-pressed='true']{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff}
+.mtabs-in button[aria-selected='true']{background:linear-gradient(135deg,var(--brand),var(--brand2));border-color:transparent;color:#fff}
+/* game rows: team badges, stacked names, colour-coded chances */
+.fx{border-radius:14px;background:var(--surface);gap:5px 12px;grid-template-columns:52px minmax(0,1fr)}
+.fx:hover{border-color:var(--accent);transform:translateY(-1px)}
+.fx[aria-pressed='true']{background:var(--good-bg);box-shadow:inset 5px 0 0 var(--accent)}
+.fx-time{font-weight:800;color:var(--ink);font-size:14px}
+.fx-teams{display:grid;gap:5px}
+.tm{display:flex;align-items:center;gap:8px;min-width:0}
+.tn2{font-weight:800;font-size:15px;overflow-wrap:anywhere;min-width:0}
+.av{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;font-weight:800;color:#fff;background:hsl(var(--h) 52% 36%);flex:none;letter-spacing:0}
+.pbar{height:8px;border-radius:5px}
+.pp{display:inline-flex;gap:10px}
+.pp b{display:inline-flex;align-items:center;gap:5px;font-weight:800;font-size:13px;color:var(--ink)}
+.pp b::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.pp .d::before{background:var(--muted);opacity:.6}
+.pp .a::before{background:var(--away)}
+.day{color:var(--accent)}
+.tag.live{background:var(--live);border-color:var(--live);color:#fff;border-radius:999px;padding:1px 9px}
+.pk{border-radius:12px}
+.pk:has(.lv-hi){box-shadow:inset 5px 0 0 var(--accent)}
+.pk:has(.lv-mid){box-shadow:inset 5px 0 0 var(--gold)}
+/* the match ticket */
+.mh{background:linear-gradient(135deg,var(--brand),var(--brand2));border:0;color:#fff}
+.mh .mh-top{color:rgba(255,255,255,.82)}
+.mh .fixture{color:#fff}
+.mh .fixture em{color:var(--gold)}
+.mh .perf{border-top-color:rgba(255,255,255,.45)}
+.mh .perf::before,.mh .perf::after{background:var(--bg);border-color:transparent}
+.mh .tagline,.mh .tagline *{color:rgba(255,255,255,.92)}
+.mh .tag{border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.12)}
+/* navigation bar */
+#bnav{background:var(--surface);box-shadow:0 -10px 26px -14px rgba(8,40,25,.4)}
+#bnav button[aria-current='true']{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff}
+/* soft motion (switched off for people who ask their phone for less motion) */
+.view{animation:rise .28s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+/* on a phone, the match page gets a slim header so the match itself is the first thing you see */
+@media (max-width:899px){body[data-view='match'] header.head{padding:10px 14px}body[data-view='match'] header.head .stamp,body[data-view='match'] header.head #banners{display:none}}
 </style></head><body>
 <nav id="bnav" aria-label="Main sections">
   <button type="button" data-view="picks" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><span>Picks</span></button>
@@ -630,13 +710,14 @@ button, summary, select, label, a, [role='tab'], .chip-b{touch-action:manipulati
 <div class="wrap">
   <header class="head">
     <div class="head-row">
-      <h1>Naija Match Desk</h1>
+      <h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#fff"/><path d="M16 9l5 3.6-1.9 5.9h-6.2L11 12.6z" fill="#08442B"/><path d="M16 9V4M21 12.6l4.8-1.6M19.1 18.5l3 4.1M12.9 18.5l-3 4.1M11 12.6L6.2 11" stroke="#08442B" stroke-width="1.6" fill="none"/></svg><span>Naija Match Desk</span></h1>
       <button type="button" class="ibtn" id="helpBtn" aria-label="Help and data sources" title="Help and data sources">?</button>
       <button type="button" class="ibtn themeBtn" id="themeBtn" aria-label="Switch dark and light mode" title="Dark mode">&#9790;</button>
     </div>
     <div class="stamp" id="stamp">Loading matches...</div>
     <div id="banners"></div>
   </header>
+  <section class="view glance-sec" data-v="picks matches"><div class="glance" id="glance" role="group" aria-label="Today at a glance"></div></section>
 
   <section class="paper sec view" data-v="scores" id="scoreSec">
     <h2>Live scores <span id="scoreSub"></span></h2>
@@ -1272,7 +1353,31 @@ function bfMatch(f, skip){
   }
   return true;
 }
+function teamHue(n){ let h = 0; String(n).split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) % 360; }); return h; }
+function teamIni(n){ const w = String(n).split(' ').filter(x => x); return ((w.length > 1 ? w[0][0] + w[w.length - 1][0] : String(n).slice(0, 2)) || '?').toUpperCase(); }
+function avatar(n){ return '<span class="av" style="--h:' + teamHue(n) + '" aria-hidden="true">' + esc(teamIni(n)) + '</span>'; }
+/* Today at a glance: four big buttons on Picks and Matches that jump straight to the right list */
+function renderGlance(){
+  const box = $('glance');
+  if (!box || typeof DATA === 'undefined' || !DATA || !DATA.fixtures) return;
+  const fx = DATA.fixtures.filter(f => !isDone(f)), t = fmtDay.format(new Date()), tm = fmtDay.format(new Date(Date.now() + 864e5));   // the same games the list shows (finished ones are hidden)
+  const today = fx.filter(f => fmtDay.format(new Date(f.ko)) === t), tomorrow = fx.filter(f => fmtDay.format(new Date(f.ko)) === tm).length;
+  const live = fx.filter(f => isLive(f)).length, best = today.filter(f => (PKN[f.id] || 0) > 0).length;
+  const tile = (k, n, lab, cls) => '<button type="button" class="gl ' + cls + '" data-gl="' + k + '"' + (n ? '' : ' disabled') + '><b>' + n + '</b><span>' + lab + '</span></button>';
+  box.innerHTML = tile('live', live, 'Live now', live ? 'live on' : 'live') + tile('today', today.length, 'Today', '') + tile('best', best, 'Best bets', '') + tile('tomorrow', tomorrow, 'Tomorrow', '');
+}
+document.addEventListener('click', e => {
+  const g = e.target.closest && e.target.closest('[data-gl]');
+  if (!g) return;
+  const t = fmtDay.format(new Date()), tm = fmtDay.format(new Date(Date.now() + 864e5)), k = g.dataset.gl;
+  BF.mode = k === 'live' ? 'live' : (k === 'best' ? 'best' : 'all');
+  BF.day = k === 'tomorrow' ? tm : (k === 'live' ? 'all' : t);
+  BF.q = ''; BF.flags = {}; filter = 'all';   // a tile always shows the full list for its number: no league or filter left over
+  if ($('bfQ')) $('bfQ').value = '';
+  setView('matches'); renderChips(); renderBoard();
+});
 function renderChips(){
+  try { renderGlance(); } catch (e) {}
   if (!DATA) return;
   const fx = DATA.fixtures, now = Date.now(), today = fmtDay.format(new Date(now)), tom = fmtDay.format(new Date(now + 864e5));
   const mc = {all: 0, best: 0, live: 0};
@@ -1322,8 +1427,8 @@ function renderBoard(){
     const on = outN(f); if (on) tg(2, '<span class="tag rot">' + on + (on === 1 ? ' player out' : ' players out') + '</span>');
     if (wxFlag(f)) tg(4, '<span class="tag">' + (f.wx.rain >= 1 ? 'rain' : f.wx.t >= 31 ? 'hot' : 'wind') + '</span>');
     const tags = tl.sort((x, y) => x[0] - y[0]).slice(0, 4).map(x => x[1]);
-    const bar = probs ? '<span class="pbar" aria-hidden="true"><i class="ph" style="width:' + (probs[0] * 100) + '%"></i><i class="pd" style="width:' + (probs[1] * 100) + '%"></i><i class="pa" style="width:' + (probs[2] * 100) + '%"></i></span><span class="fx-meta mono">' + pc(probs[0]) + ' &middot; ' + pc(probs[1]) + ' &middot; ' + pc(probs[2]) + tags.join('') + '</span>' : '<span class="fx-meta">' + tags.join('') + '</span>';
-    html += '<button type="button" class="fx" data-id="' + esc(f.id) + '" aria-pressed="' + (FX && FX.id === f.id) + '"><span class="fx-time">' + (f.koKnown ? fmtTime.format(d) : '--:--') + '</span><span class="fx-teams">' + esc(H.name) + '<i>v</i>' + esc(A.name) + '</span>' + bar + '</button>';
+    const bar = probs ? '<span class="pbar" aria-hidden="true"><i class="ph" style="width:' + (probs[0] * 100) + '%"></i><i class="pd" style="width:' + (probs[1] * 100) + '%"></i><i class="pa" style="width:' + (probs[2] * 100) + '%"></i></span><span class="fx-meta"><span class="pp"><b class="h">' + pc(probs[0]) + '</b><b class="d">' + pc(probs[1]) + '</b><b class="a">' + pc(probs[2]) + '</b></span>' + tags.join('') + '</span>' : '<span class="fx-meta">' + tags.join('') + '</span>';
+    html += '<button type="button" class="fx" data-id="' + esc(f.id) + '" aria-pressed="' + (FX && FX.id === f.id) + '"><span class="fx-time">' + (f.koKnown ? fmtTime.format(d) : '--:--') + '</span><span class="fx-teams"><span class="tm">' + avatar(H.name) + '<span class="tn2">' + esc(H.name) + '</span></span><span class="tm">' + avatar(A.name) + '<span class="tn2">' + esc(A.name) + '</span></span></span>' + bar + '</button>';
   });
   $('bList').innerHTML = html || '<div class="loading">' + (BF.mode === 'live' ? 'No game is on right now.' : BF.mode === 'best' ? 'No match has a strong bet for these choices.' : 'No match found.') + ' <button type="button" class="lnk" data-reset="1">Show everything</button></div>';
   try { aiBatchList(); } catch (e) {}
