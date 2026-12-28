@@ -77,6 +77,9 @@ DISPLAY = {
 }
 
 ALIASES = {
+    # ESPN spellings that the matcher could not link to football-data's spelling (found Dec 2026: these left league games without chances)
+    'amed sfk': 'Amedspor', 'erzurum bb': 'Erzurumspor', 'istanbul basaksehir': 'Buyuksehyr', 'fc cologne': 'FC Koln', 'york city': 'York',
+    'real sociedad ii': 'Sociedad B', 'rc celta fortuna': 'Celta B', 'aek athens': 'AEK', 'kaa gent': 'Gent', 'sporting cp': 'Sp Lisbon',
     'manchester united': 'Man United', 'manchester city': 'Man City', 'nottingham forest': "Nott'm Forest",
     'wolverhampton wanderers': 'Wolves', 'tottenham hotspur': 'Tottenham', 'newcastle united': 'Newcastle',
     'brighton hove albion': 'Brighton', 'west ham united': 'West Ham', 'leeds united': 'Leeds',
@@ -587,10 +590,19 @@ def norm(s):
 
 
 ALIAS_N = {norm(k): v for k, v in ALIASES.items()}
+try:    # your own fixes: data/aliases.json holds lines like "ESPN spelling": "football-data spelling" (no code change needed)
+    with open(os.path.join(DATA_DIR, 'aliases.json'), encoding='utf-8') as _fh:
+        for _k, _v in (json.load(_fh) or {}).items():
+            if isinstance(_k, str) and isinstance(_v, str) and not _k.startswith('_'):
+                ALIAS_N[norm(_k)] = _v
+except (OSError, ValueError):
+    pass
 
 
-def match_name(name, candidates):
-    """Map a name from another source onto a football-data.co.uk team name."""
+def match_name(name, candidates, loose=False):
+    """Map a name from another source onto a football-data.co.uk team name.
+    loose=True adds a last resort for ONE league's club list: the name's words are all inside exactly one club's name, or the
+    other way round (so 'KAA Gent' finds 'Gent'). It is only used inside a single league, where a wrong hit is unlikely."""
     n = norm(name)
     by_norm = {norm(c): c for c in candidates}
     if n in by_norm:
@@ -604,6 +616,11 @@ def match_name(name, candidates):
     for k, c in by_norm.items():
         if k and (k in n or n in k) and min(len(k), len(n)) >= 5:
             return c
+    if loose:
+        nt = set(n.split())
+        hits = [c for k, c in by_norm.items() if k and nt and (nt <= set(k.split()) or set(k.split()) <= nt)]
+        if len(hits) == 1:
+            return hits[0]
     return None
 
 
@@ -715,7 +732,9 @@ def build_league(code):
             lg[key] = max(1.0, round(acc / cnt_, 3))
     recent = [m for m in cur if m['d'] >= NOW - timedelta(days=21)]
     return {'code': code, 'lg': lg, 'profiles': profiles, 'table': table, 'refs': refstats, 'names': names,
-            'cur_n': len(cur), 'recent': recent}
+            'cur_n': len(cur), 'recent': recent,
+            # every finished game (this season and last), kept so our own club ratings can learn from them: (date, home, away, home goals, away goals)
+            'games': [(m['d'].strftime('%Y-%m-%d'), m['h'], m['a'], m['hg'], m['ag']) for m in allm if m.get('hg') is not None and m.get('ag') is not None]}
 
 
 def team_entry(code, name, B):
@@ -784,6 +803,7 @@ ESPN_LIST = {
     'CCC': ('concacaf.champions', 'CONCACAF Champions Cup', 'CONCACAF', '', 'other'),
 }
 LISTONLY_TEAMS = {}
+UNLINKED = set()       # (league, club name) pairs ESPN listed that we could not match to a football-data club; shown in the status
 ESPN_CL = 'uefa.champions'
 ESPN_NPFL = 'nga.1'
 
@@ -902,11 +922,11 @@ def espn_events(slug, days=9):
     return out
 
 
-def espn_name(team, names):
+def espn_name(team, names, loose=False):
     for k in ('displayName', 'shortDisplayName', 'name', 'location'):
         v = team.get(k)
         if v:
-            m = match_name(v, names)
+            m = match_name(v, names, loose)
             if m:
                 return m
     return None
@@ -927,12 +947,17 @@ def espn_fixtures(built, have):
         names = all_names[code]
         B = built[code]
         for ev in evs:
-            h, a = espn_name(ev['h'], names), espn_name(ev['a'], names)
+            h, a = espn_name(ev['h'], names, True), espn_name(ev['a'], names, True)
             if not h or not a:
-                # a club name the odds file spells differently: still list the match, with no numbers
-                hn_, an_ = ev['h'].get('displayName') or ev['h'].get('name') or '?', ev['a'].get('displayName') or ev['a'].get('name') or '?'
-                for nm_ in (hn_, an_):
-                    LISTONLY_TEAMS['%s:%s' % (code, nm_)] = {'name': nm_, 'raw': nm_, 'league': code, 'stats': None}
+                # a club name the odds file spells differently: still list the match, with no numbers.
+                # A club that DID match keeps its league name, so only the odd one out is listed by its ESPN spelling
+                # (before Dec 2026 BOTH clubs were listed by ESPN spelling, which cost the matched club its stats too).
+                hn_ = h or ev['h'].get('displayName') or ev['h'].get('name') or '?'
+                an_ = a or ev['a'].get('displayName') or ev['a'].get('name') or '?'
+                for nm_, ok_ in ((hn_, h), (an_, a)):
+                    if not ok_:
+                        UNLINKED.add((code, nm_))
+                        LISTONLY_TEAMS['%s:%s' % (code, nm_)] = {'name': nm_, 'raw': nm_, 'league': code, 'stats': None}
                 extra.append({'id': '%s-%s' % (code, ev['id']), 'league': code, 'ko': ev['ko'].strftime('%Y-%m-%dT%H:%M:00Z'), 'koKnown': True,
                               'home': '%s:%s' % (code, hn_), 'away': '%s:%s' % (code, an_), 'source': 'ESPN',
                               'espn': {'slug': slug, 'id': ev['id']}, 'ref': None, 'mkt': None, 'ou': None, 'ah': None, 'model': None,
@@ -1229,6 +1254,126 @@ def add_elo_models(fixtures, teams, leagues, built):
         f['modelNote'] = 'elo'
         done += 1
     return done, tried, sorted(set(missing)), asof, old
+
+
+# ---------------------------------------------------------------- our own club strength ratings (Elo), worked out from finished games
+# WHY THIS EXISTS: ClubElo's free download went offline in about October 2026, so Europe and cup games had no chances.
+# This builds the same kind of rating ourselves: one number per club, raised after a good result and lowered after a bad one.
+# It learns from finished games the app already has: two seasons of league results (football-data) plus the Europe and cup
+# results saved from ESPN (Champions League, Europa League, domestic cups). Games between clubs of DIFFERENT leagues are what
+# tie the leagues together, so more of those means better comparisons.
+# IT IS OUR ESTIMATE, NOT CLUBELO'S. It is weaker for comparing clubs from different leagues, and it gets better by itself as
+# more games are saved. The ratings are recalculated from scratch every run, so a wrong name match can never get stuck.
+# Ratings work for ANY future game: a fixture is rated by looking up its two clubs, so games added later are covered
+# automatically. A club we know too little about gets no chances (we never invent a rating). See NEXT-STEPS.md.
+RATING_FILE = 'ratings.dat'         # not .json on purpose: kept in the repository, not published on the website
+RATING_K = 24.0                     # how far one game can move a rating
+RATING_MIN_GAMES = 4                # a club with fewer finished games than this gets no chances
+# STARTING POINTS (ASSUMPTIONS, in Elo points). Without them every league would start level, which is wrong: an average
+# Premier League club is far stronger than an average League Two club. These are rough rounded averages, not measured here.
+# The games then correct them, slowly, mainly through Europe and cup games between leagues.
+RATING_START = {'E0': 1740, 'SP1': 1700, 'I1': 1690, 'D1': 1680, 'F1': 1640, 'N1': 1610, 'P1': 1610, 'B1': 1570, 'T1': 1560,
+                'G1': 1540, 'SC0': 1500, 'E1': 1610, 'SP2': 1580, 'I2': 1550, 'D2': 1560, 'F2': 1530, 'E2': 1540, 'E3': 1500,
+                # clubs we only meet in a Europe or cup competition (not in a league we follow)
+                'CL': 1550, 'UEL': 1520, 'UECL': 1480, 'UNL': 1500}
+RATING_UNLISTED_START = 1400.0      # any other club: small cup opponents
+
+
+def rating_games(built, arch):
+    """Every finished game we can learn from: (date 'YYYY-MM-DD', home key, away key, home goals, away goals), oldest first.
+    Keys are the same team keys the fixtures use (for example 'E0:Arsenal'), so a rating is found straight from a fixture."""
+    out = []
+    for code, B in built.items():
+        for d, h, a, hg, ag in B.get('games', []):
+            out.append((d, '%s:%s' % (code, h), '%s:%s' % (code, a), hg, ag))
+    kind = {c: v[4] for c, v in ESPN_LIST.items()}
+    kind['CL'] = 'europe'
+    all_names = {c: B['names'] for c, B in built.items()}
+    cache = {}
+
+    def key_for(code, nm):      # the same linking rule the fixtures use (see espn_other): the club's league entry if we know it
+        if (code, nm) not in cache:
+            key = None
+            for c, names in all_names.items():
+                m = espn_name({'displayName': nm}, names)
+                if m:
+                    key = '%s:%s' % (c, m)
+                    break
+            cache[(code, nm)] = key or '%s:%s' % (code, nm)
+        return cache[(code, nm)]
+    for v in (arch or {}).get('games', {}).values():
+        if kind.get(v[0]) != 'europe':
+            continue                # other competitions are handled by archive_models and do not need club-to-club ratings
+        out.append((v[1], key_for(v[0], v[2]), key_for(v[0], v[3]), v[4], v[5]))
+    out.sort(key=lambda g: g[0])
+    return out
+
+
+def rating_run(games, home_pts, k=RATING_K):
+    """One pass over the games, oldest first. Returns {club key: {'elo': rating, 'n': games, 'last': date of last game}}."""
+    R = {}
+    for d, h, a, hg, ag in games:
+        for key in (h, a):
+            if key not in R:
+                R[key] = {'elo': float(RATING_START.get(key.split(':', 1)[0], RATING_UNLISTED_START)), 'n': 0, 'last': d}
+        rh, ra = R[h], R[a]
+        e = 1.0 / (1.0 + 10 ** (-(rh['elo'] + home_pts - ra['elo']) / 400.0))
+        s = 1.0 if hg > ag else (0.5 if hg == ag else 0.0)
+        gd = abs(hg - ag)
+        mult = 1.0 if gd <= 1 else (1.5 if gd == 2 else (11 + gd) / 8.0)       # a big win moves a rating more
+        delta = k * mult * (s - e)
+        rh['elo'] += delta
+        ra['elo'] -= delta
+        rh['n'] += 1
+        ra['n'] += 1
+        rh['last'] = ra['last'] = d
+    return R
+
+
+def add_own_rating_models(fixtures, teams, leagues, built, arch):
+    """Gives Europe and cup games chances from our own club ratings, where nothing else could. Returns (done, tried, games used, clubs rated, clubs missing)."""
+    games = rating_games(built, arch)
+    if len(games) < 200:
+        raise RuntimeError('only %d finished games to learn from' % len(games))
+    hdd = [b['lg'] for b in built.values() if b.get('lg', {}).get('hw') is not None]
+    if not hdd:
+        raise RuntimeError('no league results to measure home advantage from')
+    we_ = sum(b['hw'] + 0.5 * b['dw'] for b in hdd) / len(hdd)          # measured, same as the ClubElo path
+    home_pts = 400.0 * math.log10(we_ / (1 - we_))
+    h1 = sum(b['h1share'] for b in hdd) / len(hdd)
+    R = rating_run(games, home_pts)
+    try:
+        with open(os.path.join(DATA_DIR, RATING_FILE), 'w') as fh:       # a readable copy of the table, for checking it by eye
+            json.dump({'asOf': NOW.strftime('%Y-%m-%d'), 'games': len(games), 'homePts': round(home_pts, 1),
+                       'clubs': {k_: [round(v_['elo'], 1), v_['n'], v_['last']] for k_, v_ in sorted(R.items())}}, fh, separators=(',', ':'))
+    except OSError:
+        pass
+    done = tried = 0
+    missing = []
+    for f in fixtures:
+        lg = leagues.get(f['league']) or {}
+        if f.get('model') or lg.get('comp') != 'europe':
+            continue
+        tried += 1
+        rh, ra = R.get(f['home']), R.get(f['away'])
+        thin = [k_ for k_, r_ in ((f['home'], rh), (f['away'], ra)) if not r_ or r_['n'] < RATING_MIN_GAMES]
+        if thin:
+            missing.extend((teams.get(k_) or {}).get('name') or k_ for k_ in thin)
+            continue
+        gts = [built[k_.split(':', 1)[0]]['lg']['g_team'] * 2 for k_ in (f['home'], f['away'])
+               if k_.split(':', 1)[0] in built and built[k_.split(':', 1)[0]].get('lg', {}).get('g_team')]
+        if not gts:
+            gts = [b_['lg']['g_team'] * 2 for b_ in built.values() if b_.get('lg', {}).get('g_team')]
+        if not gts:
+            continue
+        f['model'] = elo_model(rh['elo'], ra['elo'], sum(gts) / len(gts), home_pts, h1)
+        f['model']['ratingSrc'] = 'own'
+        f['modelNote'] = 'elo'
+        for k_, r_ in ((f['home'], rh), (f['away'], ra)):
+            if teams.get(k_) is not None:
+                teams[k_]['elo'] = round(r_['elo'])
+        done += 1
+    return done, tried, len(games), len(R), sorted(set(missing))
 
 
 def espn_npfl(fixtures, teams, leagues):
@@ -1614,7 +1759,56 @@ def add_weather(fixtures):
 
 
 # ---------------------------------------------------------------- team news (ESPN injury lists, free)
-def add_team_news(fixtures):
+REF_STATS = {'seen': 0, 'named': 0, 'matched': 0}      # how many match pages were read, how many named a referee, how many we found a card record for
+
+
+def espn_referee(j):
+    """The main referee's name from an ESPN match page, or None. ESPN lists officials under gameInfo once they are appointed.
+    Only an official whose position says referee is taken (not assistant, fourth official or video). It never guesses."""
+    for o in ((j.get('gameInfo') or {}).get('officials')) or []:
+        pos = o.get('position') or {}
+        role = str(pos.get('displayName') or pos.get('name') or '').lower()
+        nm = o.get('fullName') or o.get('displayName') or ''
+        if nm and 'referee' in role and not any(w in role for w in ('assistant', 'fourth', '4th', 'video', 'var')):
+            return nm
+    return None
+
+
+def ref_match(name, refs):
+    """Finds a referee in football-data's list (written 'M Oliver') from a full name ('Michael Oliver'): same surname and the same
+    first letter, and only when exactly one referee fits."""
+    toks = norm(name).split()
+    if len(toks) < 2:
+        return None
+    hits = []
+    for k in refs:
+        kt = norm(k).split()
+        if len(kt) >= 2 and len(kt[0]) == 1 and toks[0][:1] == kt[0] and toks[-len(kt[1:]):] == kt[1:]:
+            hits.append(k)
+        elif kt == toks:
+            hits.append(k)
+    return hits[0] if len(set(hits)) == 1 else None
+
+
+def apply_referee(f, name, built):
+    """Puts the referee on a fixture and, when we have his card record, lets it move the cards chances. Returns True if a record was found."""
+    B = built.get(f['league'])
+    key = ref_match(name, B['refs']) if B else None
+    if not key:
+        f['ref'] = {'name': name}
+        return False
+    rs = B['refs'][key]
+    f['ref'] = {'name': name, 'n': rs['n'], 'avg_cards': round(rs['avg'], 2)}
+    m = f.get('model')
+    if m and m.get('cards') and m.get('basis') not in ('elo', 'archive'):
+        H, A = B['profiles'].get(f['home'].split(':', 1)[-1]), B['profiles'].get(f['away'].split(':', 1)[-1])
+        new = predict(H, A, B['lg'], rs)
+        if new and new.get('cards'):
+            m['cards'] = new['cards']       # only the cards part changes; everything else stays as it was
+    return True
+
+
+def add_team_news(fixtures, built=None):
     ok = fail = 0
     for f in fixtures:
         es = f.get('espn')
@@ -1644,6 +1838,13 @@ def add_team_news(fixtures):
                             'p': ((a.get('position') or {}).get('abbreviation')) or '', 'st': stt})
         f['inj'] = inj
         f['injAt'] = NOW.strftime('%Y-%m-%dT%H:%M:00Z')
+        if built is not None:       # the same match page also names the referee, so reading him costs no extra request
+            REF_STATS['seen'] += 1
+            rn_ = espn_referee(j)
+            if rn_ and not f.get('ref'):
+                REF_STATS['named'] += 1
+                if apply_referee(f, rn_, built):
+                    REF_STATS['matched'] += 1
         ok += 1
         if not LOCAL:
             time.sleep(0.2)
@@ -1751,6 +1952,191 @@ def build_squads(built):
         json.dump(cache, fh, separators=(',', ':'))
     teams, meta = build_profiles(cache)
     return teams, meta, new, fails
+
+
+# ---------------------------------------------------------------- how much do clubs rotate? (MEASURED, never assumed)
+# QUESTION: do clubs field weaker teams in cup games, in European games, or in league games close to them? Nobody should guess this.
+# So we collect the starting lineups of Europe and cup games for the clubs we have a usual team for, and compare how many CORE players
+# (players who started at least 70% of the club's previous 10 games) are missing in each situation, against the same clubs' quiet
+# league weeks. A difference is only reported when it is statistically clear (95% range does not include zero) and each group has
+# at least ROT_MIN_N games. Otherwise the app says plainly that there are not enough games yet. Dec 2026 finding that shaped this:
+# in league games alone 59% of games miss 2 or more core players for ordinary reasons (injury, suspension, form), so a small
+# effect is hidden by noise and a large sample is needed. See NEXT-STEPS.md.
+ROT_FILE = 'rotation_cache.dat'     # lineups of Europe and cup games: kept in the repository, not published on the website
+ROT_OUT = 'rotation.json'           # the measured table the app shows
+ROT_MAX_NEW = 120                   # most new cup and Europe lineups fetched in one run (the rest comes next run)
+ROT_MIN_N = 30                      # fewest games in a group before a number is shown
+ROT_CORE = 0.7                      # a core player started at least this share of the previous 10 games
+ROT_BUSY_DAYS = 3                   # a game of another competition this many days away (before or after) makes it a busy week
+ROT_EUROPE = ('CL', 'UEL', 'UECL')
+
+
+def rot_group(comp):
+    return 'europe' if comp in ROT_EUROPE else 'cup'
+
+
+def make_key_for(built):
+    """The same club-linking rule the fixtures use: a club's league key (for example 'E0:Arsenal') if we know it, else 'COMP:name'."""
+    all_names = {c: B['names'] for c, B in built.items()}
+    cache = {}
+
+    def key_for(code, nm):
+        if (code, nm) not in cache:
+            key = None
+            for c, names in all_names.items():
+                m = espn_name({'displayName': nm}, names)
+                if m:
+                    key = '%s:%s' % (c, m)
+                    break
+            cache[(code, nm)] = key or '%s:%s' % (code, nm)
+        return cache[(code, nm)]
+    return key_for
+
+
+def _europe_kind():
+    kind = {c: v[4] for c, v in ESPN_LIST.items()}
+    kind['CL'] = 'europe'
+    return kind
+
+
+def rotation_games(arch, built, teams):
+    """Finished Europe and cup games (from the saved results) that involve a club we have a usual team for, newest first."""
+    kind, key_for, out = _europe_kind(), make_key_for(built), []
+    for gk, v in (arch or {}).get('games', {}).items():
+        if kind.get(v[0]) != 'europe' or '|' not in gk:
+            continue
+        h, a = key_for(v[0], v[2]), key_for(v[0], v[3])
+        if h in teams or a in teams:
+            slug, eid = gk.split('|', 1)
+            out.append({'id': '%s_%s' % (slug, eid), 'slug': slug, 'eid': eid, 'comp': v[0], 'd': v[1], 'h': h, 'a': a})
+    out.sort(key=lambda g: g['d'], reverse=True)
+    return out
+
+
+def rotation_update(arch, built, teams):
+    """Reads the starting lineups of those games from ESPN (one page each, at most ROT_MAX_NEW per run) and keeps them."""
+    path = os.path.join(DATA_DIR, ROT_FILE)
+    cache = {}
+    if os.path.exists(path):
+        try:
+            with open(path) as fh:
+                cache = json.load(fh)
+        except Exception:
+            cache = {}
+    cutoff = (NOW - timedelta(days=330)).strftime('%Y-%m-%d')
+    cache = {k: v for k, v in cache.items() if v.get('d', '') >= cutoff}
+    games = rotation_games(arch, built, teams)
+    new = fails = 0
+    for g in games:
+        if g['id'] in cache:
+            continue
+        if new + fails >= ROT_MAX_NEW:
+            break
+        try:
+            j = json.loads(fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/%s/summary?event=%s' % (g['slug'], g['eid']), tries=2, timeout=25))
+            lu, _goals = parse_lineup(j)
+        except Exception as e:
+            fails += 1
+            NOTES.append('rotation %s: %s' % (g['id'], e))
+            continue
+        cache[g['id']] = {'d': g['d'], 'c': g['comp'], 'h': g['h'], 'a': g['a'],
+                          'H': [p[0] for p in lu['home']['xi']] if lu.get('home') else None,
+                          'A': [p[0] for p in lu['away']['xi']] if lu.get('away') else None}
+        new += 1
+        if not LOCAL:
+            time.sleep(0.2)
+    try:
+        with open(path, 'w') as fh:
+            json.dump(cache, fh, separators=(',', ':'))
+    except OSError:
+        pass
+    return cache, new, fails, len(games)
+
+
+def rotation_schedule(arch, built):
+    """Every game we know of for each club (league games and Europe and cup games), as {club key: [(date, group)]}."""
+    sched = {}
+    for code, B in built.items():
+        for d, h, a, hg, ag in B.get('games', []):
+            sched.setdefault('%s:%s' % (code, h), []).append((d, 'league'))
+            sched.setdefault('%s:%s' % (code, a), []).append((d, 'league'))
+    kind, key_for = _europe_kind(), make_key_for(built)
+    for v in (arch or {}).get('games', {}).values():
+        if kind.get(v[0]) == 'europe':
+            for nm in (v[2], v[3]):
+                sched.setdefault(key_for(v[0], nm), []).append((v[1], rot_group(v[0])))
+    return sched
+
+
+def _rot_stats(vals):
+    n = len(vals)
+    mean = sum(vals) / n
+    var = sum((x - mean) ** 2 for x in vals) / (n - 1) if n > 1 else 0.0
+    return n, mean, var
+
+
+def rotation_measure(lineups, rot, sched):
+    """lineups = league lineups (data/lineups_cache.json), rot = Europe and cup lineups, sched = every known game per club.
+    For every lineup: how many of the club's core players (from its previous 10 lineups) were not starting. Groups: league game in a
+    quiet week, league game in a busy week, cup game, European game; each for clubs that play in Europe and for the others."""
+    D = lambda s: datetime.strptime(s, '%Y-%m-%d')
+    lines = {}
+    for v in lineups.values():
+        for side, key in (('H', v.get('h')), ('A', v.get('a'))):
+            if v.get(side) and key:
+                xi = [p[0] for p in v[side]['xi']]
+                if len(xi) >= 10:
+                    lines.setdefault(key, []).append((v['d'], 'league', set(xi)))
+    for v in rot.values():
+        for side, key in (('H', v.get('h')), ('A', v.get('a'))):
+            xi = v.get(side)
+            if xi and len(xi) >= 10 and key:
+                lines.setdefault(key, []).append((v['d'], rot_group(v.get('c')), set(xi)))
+    euro = {k for k, g in sched.items() if any(x[1] == 'europe' for x in g)}
+    obs = []
+    for key, g in lines.items():
+        g.sort(key=lambda x: x[0])
+        for i in range(6, len(g)):
+            prev = g[max(0, i - 10):i]
+            need = ROT_CORE * len(prev)
+            cnt = {}
+            for _, _, xi in prev:
+                for p in xi:
+                    cnt[p] = cnt.get(p, 0) + 1
+            core = {p for p, n in cnt.items() if n >= need}
+            if len(core) < 5:
+                continue
+            d, grp, xi = g[i]
+            t0 = D(d)
+            busy = any(sg != grp and abs((D(sd) - t0).days) <= ROT_BUSY_DAYS for sd, sg in sched.get(key, []))
+            obs.append((grp, busy, 'euro' if key in euro else 'other', len(core - xi)))
+    groups = {}
+    for grp, busy, tier, miss in obs:
+        groups.setdefault((grp, busy if grp == 'league' else None, tier), []).append(miss)
+    rows = []
+    for (grp, busy, tier), vals in sorted(groups.items(), key=lambda kv: str(kv[0])):
+        n, mean, var = _rot_stats(vals)
+        row = {'g': grp, 'busy': busy, 'tier': tier, 'n': n, 'mean': round(mean, 2), 'p2': round(sum(1 for x in vals if x >= 2) / n, 3), 'clear': False}
+        base = groups.get(('league', False, tier))
+        if base and not (grp == 'league' and busy is False):
+            bn, bm, bv = _rot_stats(base)
+            diff, se = mean - bm, math.sqrt(var / n + bv / bn)
+            row.update({'base': round(bm, 2), 'baseN': bn, 'diff': round(diff, 2), 'lo': round(diff - 1.96 * se, 2), 'hi': round(diff + 1.96 * se, 2)})
+            row['clear'] = n >= ROT_MIN_N and bn >= ROT_MIN_N and (row['lo'] > 0 or row['hi'] < 0)
+        rows.append(row)
+    return {'core': ROT_CORE, 'minN': ROT_MIN_N, 'busyDays': ROT_BUSY_DAYS, 'obs': len(obs), 'euro': sorted(k for k in euro if k in lines), 'rows': rows}
+
+
+def rotation_run(arch, built, sq):
+    """Collects Europe and cup lineups, measures rotation, and writes data/rotation.json for the app."""
+    cache, new, fails, n_games = rotation_update(arch, built, sq)
+    with open(os.path.join(DATA_DIR, 'lineups_cache.json')) as fh:
+        lineups = json.load(fh)
+    out = rotation_measure(lineups, cache, rotation_schedule(arch, built))
+    out['asOf'] = NOW.strftime('%Y-%m-%dT%H:%M:00Z')
+    with open(os.path.join(DATA_DIR, ROT_OUT), 'w') as fh:
+        json.dump(out, fh, separators=(',', ':'))
+    return new, fails, n_games, out['obs'], sum(1 for r in out['rows'] if r['clear'])
 
 
 # ---------------------------------------------------------------- what a missing regular starter really costs
@@ -2536,6 +2922,7 @@ def main():
     except Exception as e:
         STATUS['ESPN (other competitions)'] = 'FAILED: %s' % e
 
+    arch_ = {'games': {}}      # stays empty if the saved results cannot be read; the ratings below then learn from league games only
     try:
         arch_, add_, err_, full_, nsl_ = archive_update()
         mk_, nl_ = archive_models(arch_, fixtures, teams, leagues)
@@ -2550,12 +2937,20 @@ def main():
             STATUS['club strength ratings (ClubElo)'] += '. No rating found for: ' + ', '.join(miss_[:12]) + (' and %d more' % (len(miss_) - 12) if len(miss_) > 12 else '')
     except Exception as e:
         STATUS['club strength ratings (ClubElo)'] = 'unavailable: ClubElo free download is offline (%s). This is not an app fault. Europe and cup games stay without chances from this source' % e
+    try:   # our own ratings take whatever ClubElo could not (it is offline). See add_own_rating_models.
+        d3_, t3_, g3_, c3_, miss3_ = add_own_rating_models(fixtures, teams, leagues, built, arch_)
+        STATUS['club strength ratings (our own)'] = 'ok: %d of %d Europe and cup games now have chances, from ratings of %d clubs learned from %d finished games (our own estimate, not ClubElo)' % (d3_, t3_, c3_, g3_)
+        if miss3_:
+            STATUS['club strength ratings (our own)'] += '. Too little history for: ' + ', '.join(miss3_[:12]) + (' and %d more' % (len(miss3_) - 12) if len(miss3_) > 12 else '')
+    except Exception as e:
+        STATUS['club strength ratings (our own)'] = 'FAILED: %s (the app still works without it)' % e
     if not fixtures and not teams:
         log('Nothing could be fetched. The old data file is left untouched.')
         for k_, v in STATUS.items():
             log(' ', k_, '->', v)
         sys.exit(1)
     fixtures.sort(key=lambda f: (f['ko'][:10], 0 if f['koKnown'] else 1, f['ko']))
+    sq = {}      # stays empty if the usual teams cannot be built; the rotation step below then has nothing to measure
     try:
         sq, meta_, new_, fail_ = build_squads(built)
         with open(os.path.join(DATA_DIR, 'squads.json'), 'w') as fh:
@@ -2563,12 +2958,21 @@ def main():
         STATUS['usual teams (ESPN lineups)'] = 'ok: %d teams profiled, %d new match lineups read, %d failed' % (len(sq), new_, fail_)
     except Exception as e:
         STATUS['usual teams (ESPN lineups)'] = 'FAILED: %s (the app still works without it)' % e
-    for label, fn in (('weather (Open-Meteo)', add_weather), ('team news (ESPN injuries)', add_team_news)):
+    try:    # how much do clubs rotate in cup and European games? Measured, and only shown when clear. See rotation_measure.
+        r_new, r_fail, r_games, r_obs, r_clear = rotation_run(arch_, built, sq)
+        STATUS['rotation (cup and European lineups)'] = 'ok: %d new lineups read, %d failed, %d cup and European games known for our clubs, %d team-games measured, %d groups clear enough to show' % (r_new, r_fail, r_games, r_obs, r_clear)
+    except Exception as e:
+        STATUS['rotation (cup and European lineups)'] = 'FAILED: %s (the app still works without it)' % e
+    for label, fn in (('weather (Open-Meteo)', add_weather), ('team news (ESPN injuries)', lambda fx_: add_team_news(fx_, built))):
         try:
             a_, b_ = fn(fixtures)
             STATUS[label] = 'ok: %d matches filled, %d without' % (a_, b_) if fn is add_weather else 'ok: %d matches, %d failed' % (a_, b_)
         except Exception as e:
             STATUS[label] = 'FAILED: %s (the app still works without it)' % e
+    STATUS['referees (ESPN)'] = ('ok: %d of %d matches checked name a referee, %d matched to a football-data card record' % (REF_STATS['named'], REF_STATS['seen'], REF_STATS['matched'])
+                                 if REF_STATS['named'] else 'none named yet in the %d matches checked (ESPN names referees only a day or two before kick-off, if at all)' % REF_STATS['seen'])
+    if UNLINKED:
+        STATUS['club names that did not match'] = '%d: %s. To fix one, add a line to data/aliases.json' % (len(UNLINKED), ', '.join('%s %s' % (c_, n_) for c_, n_ in sorted(UNLINKED)[:15]) + (' ...' if len(UNLINKED) > 15 else ''))
     write_basketball(os.path.join(DATA_DIR, 'basketball.json'))
     out = {'version': 3, 'asOf': NOW.strftime('%Y-%m-%dT%H:%M:00Z'), 'season': CUR, 'status': STATUS, 'notes': NOTES[:20],
            'leagues': leagues, 'teams': teams, 'fixtures': fixtures}
